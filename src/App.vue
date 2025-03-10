@@ -1,17 +1,12 @@
-<script>
-	export default {
-		onLaunch: function() {
-			console.log('App Launch')
-		},
-		onShow: function() {
-			console.log('App Show')
-		},
-		onHide: function() {
-			console.log('App Hide')
-		}
-	}
-</script>
+<script setup>
+import { onLaunch } from '@dcloudio/uni-app';
 
-<style>
-	/*每个页面公共css */
-</style>
+onLaunch(() => {
+  // 检查本地 token
+  const token = uni.getStorageSync('token');
+  if (!token) {
+    // 跳转到登录页
+    uni.reLaunch({ url: '/pages/login/login' });
+  }
+});
+</script>
