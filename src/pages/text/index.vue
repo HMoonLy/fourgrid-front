@@ -12,7 +12,10 @@
         v-for="(text, index) in activeTexts" 
         :key="index"
         class="text-layer"
-        :style="getTextStyle(text)"
+        :style="{
+          transform: `translate(${text.x}px, ${text.y}px) scale(${text.scale}) rotate(${text.rotate}deg)`,
+          fontSize: text.size + 'px'
+        }"
         @touchstart="handleTextTouchStart(index, $event)"
         @touchmove="handleTextTouchMove(index, $event)"
         @touchend="handleTextTouchEnd(index)"

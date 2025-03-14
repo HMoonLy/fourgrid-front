@@ -12,7 +12,9 @@
         v-for="(sticker, index) in activeStickers" 
         :key="index"
         class="sticker-layer"
-        :style="getStickerStyle(sticker)"
+        :style="{
+          transform: `translate(${sticker.x}px, ${sticker.y}px) scale(${sticker.scale}) rotate(${sticker.rotate}deg)`
+        }"
         @touchstart="handleStickerTouchStart(index, $event)"
         @touchmove="handleStickerTouchMove(index, $event)"
         @touchend="handleStickerTouchEnd(index)"

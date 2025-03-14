@@ -2,75 +2,41 @@ import request from './request';
 
 // 用户相关接口
 export const userApi = {
-    // 用户登录
-    login(code) {
-        return request({
-            url: '/api/user/login',
-            method: 'POST',
-            data: { code }
-        });
-    },
-
-    // 更新用户信息
-    updateUserInfo(userId, data) {
-        return request({
-            url: `/api/user/${userId}`,
-            method: 'PUT',
-            data
-        });
-    },
+    // 登录
+    login: (data) => request.post('/api/user/login', data),
 
     // 获取用户信息
-    getUserInfo(userId) {
-        return request({
-            url: `/api/user/${userId}`,
-            method: 'GET'
-        });
-    }
+    getUserInfo: () => request.get('/api/user/info'),
+
+    // 获取用户统计数据
+    getUserStats: () => request.get('/api/user/stats'),
+
+    // 更新用户信息
+    updateUserInfo: (data) => request.put('/api/user/info', data)
 };
 
 // 作品相关接口
 export const artworkApi = {
     // 创建作品
-    createArtwork(data) {
-        return request({
-            url: '/api/artwork',
-            method: 'POST',
-            data
-        });
-    },
+    createArtwork: (data) => request.post('/api/artwork', data),
 
     // 获取作品详情
-    getArtworkDetail(artworkId) {
-        return request({
-            url: `/api/artwork/${artworkId}`,
-            method: 'GET'
-        });
-    },
+    getArtworkDetail: (id) => request.get(`/api/artwork/${id}`),
 
     // 获取用户作品列表
-    getUserArtworks(userId) {
-        return request({
-            url: `/api/artwork/user/${userId}`,
-            method: 'GET'
-        });
-    },
+    getUserArtworks: () => request.get('/api/artwork/user'),
 
-    // 增加作品浏览次数
-    increaseViewCount(artworkId) {
-        return request({
-            url: `/api/artwork/${artworkId}/view`,
-            method: 'POST'
-        });
-    },
+    // 增加浏览次数
+    increaseViewCount: (id) => request.put(`/api/artwork/${id}/view`),
 
-    // 增加作品分享次数
-    increaseShareCount(artworkId) {
-        return request({
-            url: `/api/artwork/${artworkId}/share`,
-            method: 'POST'
-        });
-    }
+    // 增加分享次数
+    increaseShareCount: (id) => request.put(`/api/artwork/${id}/share`)
+};
+
+// 文件上传接口
+export const uploadApi = {
+    // 上传单个文件
+    uploadFile: (filePath) => request.uploadFile(filePath)
 };
 
 // 滤镜相关接口
@@ -142,3 +108,16 @@ export const stickerApi = {
         });
     }
 };
+
+// 添加请求拦截器
+uni.addInterceptor('request', {
+    invoke(args) {
+        const token = uni.getStorageSync('token');
+        if (token) {
+            args.header = {
+                ...args.header,
+                'Authorization': `Bearer ${token}`
+            };
+        }
+    }
+});

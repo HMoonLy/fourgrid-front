@@ -1,118 +1,160 @@
 <template>
   <view class="container">
     <!-- 用户信息 -->
-    <view class="user-info">
-      <view class="avatar-wrapper">
-        <image 
-          :src="userInfo.avatarUrl || '/static/default-avatar.png'" 
-          mode="aspectFill" 
-          class="avatar"
-        />
-        <view class="edit-btn" @tap="handleLogin" v-if="!userInfo.id">
-          <text>登录</text>
+    <view class="user-header">
+      <view class="user-info" @click="handleGoToProfile">
+        <image class="avatar" :src="state.userInfo.avatarUrl" mode="aspectFill" />
+        <view class="info">
+          <text class="nickname">{{ state.userInfo.nickName }}</text>
+          <text class="edit-hint">点击编辑个人资料</text>
         </view>
       </view>
-      <text class="nickname">{{ userInfo.nickname || '未登录' }}</text>
     </view>
 
-    <!-- 作品列表 -->
-    <view class="artwork-list">
-      <view class="title">我的作品</view>
-      <view class="list" v-if="artworks.length > 0">
-        <view 
-          class="artwork-item" 
-          v-for="item in artworks" 
-          :key="item.id"
-          @tap="handleArtworkTap(item.id)"
-        >
-          <image 
-            :src="item.combinedUrl" 
-            mode="aspectFill" 
-            class="artwork-image"
-          />
-          <view class="artwork-info">
-            <text class="time">{{ formatTime(item.createdAt) }}</text>
-            <view class="stats">
-              <text class="stat">{{ item.viewCount }} 浏览</text>
-              <text class="stat">{{ item.shareCount }} 分享</text>
-            </view>
-          </view>
-        </view>
+    <!-- 作品统计 -->
+    <view class="stats">
+      <view class="stat-item">
+        <text class="number">{{ state.stats.artworkCount || 0 }}</text>
+        <text class="label">作品</text>
       </view>
-      <view class="empty" v-else>
-        <text class="empty-text">还没有作品，快去创作吧~</text>
-        <button class="create-btn" @tap="handleCreate">立即创作</button>
+      <view class="stat-item">
+        <text class="number">{{ state.stats.viewCount || 0 }}</text>
+        <text class="label">浏览</text>
+      </view>
+      <view class="stat-item">
+        <text class="number">{{ state.stats.shareCount || 0 }}</text>
+        <text class="label">分享</text>
+      </view>
+    </view>
+
+    <!-- 操作菜单 -->
+    <view class="menu">
+      <view class="menu-item" @tap="handleClearCache">
+        <text class="label">清除缓存</text>
+        <text class="value">{{ state.cacheSize }}</text>
+      </view>
+      <view class="menu-item" @tap="handleAbout">
+        <text class="label">关于我们</text>
+        <text class="arrow">></text>
       </view>
     </view>
   </view>
 </template>
 
 <script>
-import { ref, onMounted } from 'vue';
-import { getCurrentUser, getUserProfile } from '@/utils/auth';
-import { artworkApi } from '@/utils/api';
+import { userApi } from '@/utils/api';
+import Vue from 'vue';
 
 export default {
-  setup() {
-    const userInfo = ref(getCurrentUser() || {});
-    const artworks = ref([]);
-
-    // 格式化时间
-    const formatTime = (timestamp) => {
-      if (!timestamp) return '';
-      const date = new Date(timestamp);
-      return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-    };
-
-    // 加载作品列表
-    const loadArtworks = async () => {
-      if (!userInfo.value.id) return;
-
-      try {
-        const list = await artworkApi.getUserArtworks(userInfo.value.id);
-        artworks.value = list;
-      } catch (error) {
-        console.error('加载作品失败:', error);
-      }
-    };
-
-    // 处理登录
-    const handleLogin = async () => {
-      try {
-        const user = await getUserProfile();
-        userInfo.value = user;
-        await loadArtworks();
-      } catch (error) {
-        console.error('登录失败:', error);
-      }
-    };
-
-    // 处理作品点击
-    const handleArtworkTap = (id) => {
-      uni.navigateTo({
-        url: `/pages/preview/index?id=${id}`
-      });
-    };
-
-    // 处理创作按钮点击
-    const handleCreate = () => {
-      uni.switchTab({
-        url: '/pages/index/index'
-      });
-    };
-
-    onMounted(() => {
-      loadArtworks();
-    });
-
+  data() {
     return {
-      userInfo,
-      artworks,
-      formatTime,
-      handleLogin,
-      handleArtworkTap,
-      handleCreate
+      state: Vue.observable({
+        userInfo: {
+          nickName: '',
+          avatarUrl: '',
+          userId: ''
+        },
+        stats: {
+          artworkCount: 0,
+          viewCount: 0,
+          shareCount: 0
+        },
+        cacheSize: '0MB'
+      })
     };
+  },
+
+  onLoad() {
+    this.loadUserInfo();
+    this.loadStats();
+    this.calculateCacheSize();
+  },
+
+  onShow() {
+    this.loadUserInfo();
+    this.loadStats();
+    this.calculateCacheSize();
+  },
+
+  methods: {
+    // 加载用户信息
+    loadUserInfo() {
+      const storedUserInfo = uni.getStorageSync('userInfo');
+      console.log('存储的用户信息：', storedUserInfo);
+      
+      if (storedUserInfo) {
+        this.state.userInfo = {
+          nickName: storedUserInfo.nickName || '',
+          avatarUrl: storedUserInfo.avatarUrl || '',
+          userId: storedUserInfo.userId || ''
+        };
+      }
+    },
+
+    // 加载统计数据
+    async loadStats() {
+      try {
+        const res = await userApi.getUserStats();
+        this.state.stats = res;
+      } catch (error) {
+        console.error('获取统计数据失败:', error);
+      }
+    },
+
+    // 计算缓存大小
+    calculateCacheSize() {
+      uni.getStorageInfo({
+        success: (res) => {
+          const size = (res.currentSize / 1024).toFixed(1);
+          this.state.cacheSize = size + 'MB';
+        }
+      });
+    },
+
+    // 清理缓存
+    handleClearCache() {
+      uni.showLoading({ title: '清理中...' });
+      setTimeout(() => {
+        uni.clearStorageSync();
+        uni.hideLoading();
+        this.state.cacheSize = '0MB';
+        uni.showToast({
+          title: '清理完成',
+          icon: 'success'
+        });
+      }, 1000);
+    },
+
+    // 关于我们
+    handleAbout() {
+      uni.showToast({
+        title: '开发中',
+        icon: 'none'
+      });
+    },
+
+    // 跳转到个人资料页面
+    handleGoToProfile() {
+      uni.navigateTo({
+        url: '/pages/profile/settings'
+      });
+    },
+
+    // 退出登录
+    handleLogout() {
+      uni.showModal({
+        title: '提示',
+        content: '确定要退出登录吗？',
+        success: (res) => {
+          if (res.confirm) {
+            uni.clearStorageSync();
+            uni.reLaunch({
+              url: '/pages/login/login'
+            });
+          }
+        }
+      });
+    }
   }
 };
 </script>
@@ -124,111 +166,102 @@ export default {
   padding-bottom: 40rpx;
 }
 
-.user-info {
-  padding: 60rpx 40rpx;
-  background-color: #fff;
+.user-header {
+  padding: 40rpx;
+  background-color: #ffffff;
   display: flex;
-  flex-direction: column;
   align-items: center;
 
-  .avatar-wrapper {
-    position: relative;
-    margin-bottom: 20rpx;
-
+  .user-info {
+    display: flex;
+    align-items: center;
+    padding: 30rpx;
+    
     .avatar {
-      width: 160rpx;
-      height: 160rpx;
-      border-radius: 50%;
+      width: 120rpx;
+      height: 120rpx;
+      border-radius: 60rpx;
+      margin-right: 20rpx;
     }
-
-    .edit-btn {
-      position: absolute;
-      bottom: 0;
-      right: 0;
-      background-color: #07c160;
-      color: #fff;
-      font-size: 24rpx;
-      padding: 8rpx 16rpx;
-      border-radius: 24rpx;
-    }
-  }
-
-  .nickname {
-    font-size: 32rpx;
-    color: #333;
-    font-weight: bold;
-  }
-}
-
-.artwork-list {
-  margin-top: 20rpx;
-  padding: 30rpx;
-  background-color: #fff;
-
-  .title {
-    font-size: 32rpx;
-    font-weight: bold;
-    color: #333;
-    margin-bottom: 30rpx;
-  }
-
-  .list {
-    display: grid;
-    grid-template-columns: repeat(2, 1fr);
-    gap: 20rpx;
-  }
-
-  .artwork-item {
-    background-color: #fff;
-    border-radius: 12rpx;
-    overflow: hidden;
-    box-shadow: 0 4rpx 12rpx rgba(0, 0, 0, 0.1);
-
-    .artwork-image {
-      width: 100%;
-      height: 320rpx;
-    }
-
-    .artwork-info {
-      padding: 16rpx;
-
-      .time {
+    
+    .info {
+      display: flex;
+      flex-direction: column;
+      
+      .nickname {
+        font-size: 32rpx;
+        color: #333;
+        font-weight: bold;
+        margin-bottom: 10rpx;
+      }
+      
+      .edit-hint {
         font-size: 24rpx;
         color: #999;
       }
-
-      .stats {
-        margin-top: 8rpx;
-        display: flex;
-        font-size: 24rpx;
-        color: #666;
-
-        .stat {
-          margin-right: 20rpx;
-        }
-      }
     }
   }
+}
 
-  .empty {
-    padding: 100rpx 0;
+.stats {
+  margin: 20rpx;
+  padding: 30rpx;
+  background-color: #ffffff;
+  border-radius: 12rpx;
+  display: flex;
+  justify-content: space-around;
+
+  .stat-item {
     text-align: center;
 
-    .empty-text {
-      font-size: 28rpx;
-      color: #999;
-      margin-bottom: 40rpx;
+    .number {
+      font-size: 36rpx;
+      font-weight: bold;
+      color: #333333;
       display: block;
+      margin-bottom: 10rpx;
     }
 
-    .create-btn {
-      display: inline-block;
-      background-color: #07c160;
-      color: #fff;
-      font-size: 28rpx;
-      padding: 20rpx 60rpx;
-      border-radius: 40rpx;
+    .label {
+      font-size: 24rpx;
+      color: #999999;
     }
   }
+}
+
+.menu {
+  margin: 20rpx;
+  background-color: #ffffff;
+  border-radius: 12rpx;
+
+  .menu-item {
+    height: 100rpx;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 30rpx;
+    border-bottom: 1rpx solid #f5f5f5;
+
+    .label {
+      font-size: 28rpx;
+      color: #333333;
+    }
+
+    .value, .arrow {
+      font-size: 28rpx;
+      color: #999999;
+    }
+  }
+}
+
+.logout-btn {
+  width: 90%;
+  height: 88rpx;
+  line-height: 88rpx;
+  margin: 40rpx auto;
+  background-color: #ffffff;
+  color: #ff4d4f;
+  font-size: 32rpx;
+  border-radius: 44rpx;
 }
 </style> 
