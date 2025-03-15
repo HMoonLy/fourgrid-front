@@ -3,6 +3,7 @@
 	  <!-- 顶部操作栏 -->
 	  <view class="header">
 		<text class="title">人生四格</text>
+		<text class="export-btn" @tap="exportHomePage">导出</text>
 	  </view>
   
 	  <!-- 边框选择器 -->
@@ -57,55 +58,55 @@
 		</view>
 	  </view>
   
-	  <!-- 四格照片区域 -->
-	  <view 
-	    class="grid-container"
-	    :class="[
-		  'border-color-' + currentBorderColor,
-		  'pattern-' + currentPattern
-		]"
-	  >
-		<!-- 装饰元素 -->
-		<view class="decoration">
+	  <!-- 四格照片区域 - 使用图片代替CSS样式 -->
+	  <view class="grid-container-wrapper">
+		<!-- 底层背景图片 -->
+		<image 
+		  class="background-image"
+		  :src="'/static/backgrounds/bg-' + currentBorderColor + '.png'"
+		  mode="aspectFill"
+		/>
+  
+		<!-- 中层边框图片 -->
+		<image 
+		  class="border-image"
+		  :src="'/static/borders/border-' + currentBorderColor + '.png'"
+		  mode="aspectFill"
+		/>
+		
+		<!-- 上层图案图片 -->
+		<image 
+		  v-if="currentPattern > 0"
+		  class="pattern-image"
+		  :src="'/static/patterns/pattern-' + currentPattern + '.png'"
+		  mode="aspectFill"
+		/>
+  
+		<!-- 内容区域 - 照片和时间戳 -->
+		<view class="grid-content">
+		  <!-- 照片格子 -->
 		  <view 
-			v-for="(item, index) in getDecorations"
-			:key="index"
-			class="decor-item"
-			:style="{
-			  top: item.top + 'rpx',
-			  left: item.left + 'rpx',
-			  transform: 'rotate(' + item.rotate + 'deg)',
-			  fontSize: (item.size || 28) + 'rpx',
-			  width: (item.size || 30) + 'rpx',
-			  height: (item.size || 30) + 'rpx'
-			}"
+			v-for="(photo, index) in photos" 
+			:key="index" 
+			class="grid-item"
+			@tap="handlePhotoTap(index)"
 		  >
-			<text>{{item.icon}}</text>
+			<image 
+			  v-if="photo" 
+			  :src="photo" 
+			  :style="photoStyles[index]"
+			  mode="aspectFill" 
+			  class="photo"
+			/>
+			<view v-else class="placeholder">
+			  <text class="plus">+</text>
+			  <text class="tip">{{index === 0 ? '开始拍照' : '继续拍照'}}</text>
+			</view>
 		  </view>
+		  
+		  <!-- 时间戳 -->
+		  <text class="timestamp">Picapica {{ currentTime }}</text>
 		</view>
-  
-		<!-- 照片格子 -->
-		<view 
-		  v-for="(photo, index) in photos" 
-		  :key="index" 
-		  class="grid-item"
-		  @tap="handlePhotoTap(index)"
-		>
-		  <image 
-			v-if="photo" 
-			:src="photo" 
-			:style="photoStyles[index]"
-			mode="aspectFill" 
-			class="photo"
-		  />
-		  <view v-else class="placeholder">
-			<text class="plus">+</text>
-			<text class="tip">{{index === 0 ? '开始拍照' : '继续拍照'}}</text>
-		</view>
-	  </view>
-  
-		<!-- 时间戳 -->
-		<text class="timestamp">Picapica {{ currentTime }}</text>
 	  </view>
   
 	  <!-- 生成按钮 -->
@@ -123,13 +124,37 @@
 	    canvas-id="photoGridCanvas"
 	    style="width:500px;height:1500px;position:fixed;top:-9999px;left:-9999px;"
 	  ></canvas>
+  
+	  <!-- 添加隐藏的Canvas用于截图 -->
+	  <canvas 
+	    canvas-id="captureCanvas"
+	    style="width:500px;height:1500px;position:fixed;top:-9999px;left:-9999px;"
+	  ></canvas>
+  
+	  <!-- 添加用于生成资源的隐藏Canvas -->
+	  <canvas 
+	    canvas-id="borderCanvas"
+	    style="width:500px;height:1500px;position:fixed;top:-9999px;left:-9999px;"
+	  ></canvas>
+  
+	  <canvas 
+	    canvas-id="patternCanvas"
+	    style="width:500px;height:1500px;position:fixed;top:-9999px;left:-9999px;"
+	  ></canvas>
+  
+	  <canvas 
+	    canvas-id="bgCanvas"
+	    style="width:500px;height:1500px;position:fixed;top:-9999px;left:-9999px;"
+	  ></canvas>
 	</view>
   </template>
   
   <script>
-  import { chooseImage, uploadImage } from '@/utils/image';
+  // 删除不再需要的导入
+  // import { chooseImage, uploadImage } from '@/utils/image';
   import { getCurrentUser } from '@/utils/auth';
   import { artworkApi } from '@/utils/api';
+  // import { capturePageAndSave } from '@/utils/page-renderer';
   
   export default {
 	data() {
@@ -166,8 +191,7 @@
 		  { name: '玫红', color: '#ff1493' },
 		  { name: '青色', color: '#40e0d0' },
 		  { name: '酒红', color: '#8b0000' },
-		  { name: '墨绿', color: '#006400' },
-		  { name: '藏青', color: '#000080' }
+		  { name: '墨绿', color: '#006400' }
 		],
 		currentPattern: 0, // 当前选择的装饰图案
 		patterns: [
@@ -655,7 +679,7 @@
 		}
 	  },
   
-	  // 绘制图片到Canvas
+	  // 绘制图片到Canvas - 使用静态资源
 	  async drawImageToCanvas() {
 		return new Promise(async (resolve, reject) => {
 		  try {
@@ -668,55 +692,28 @@
 			// 获取canvas上下文
 			const ctx = uni.createCanvasContext(canvasId, this);
 			
-			// 设置画布背景色
+			// 画布尺寸
 			const containerWidth = 500;
 			const containerHeight = 1500;
-			const borderRadius = 20;
-			const borderWidth = this.currentBorderColor === 8 ? 20 : 15; // 黑色边框特殊处理
 			
-			// 获取边框颜色和背景颜色
-			const borderColor = this.borderColors[this.currentBorderColor].color;
-			
-			// 确定背景颜色 - 使用与CSS相同的背景色定义
-			let backgroundColor;
-			const bgColors = {
-			  0: '#fff5f7', // 粉色
-			  1: '#e6f2ff', // 蓝色
-			  2: '#e6faff', // 浅蓝
-			  3: '#fff8ee', // 橙色
-			  4: '#f9f0ff', // 紫色
-			  5: '#fff0f0', // 红色
-			  6: '#f0fff4', // 绿色
-			  7: '#f0f8ff', // 深蓝
-			  8: '#f8f8f8', // 黑色 - 边框是黑色，但背景应为浅灰色
-			  9: '#f5f5f5', // 灰色
-			  10: '#fff8f4', // 咖啡
-			  11: '#fafafa', // 银色
-			  12: '#fffcf0', // 金色
-			  13: '#e0f5f5', // 薄荷
-			  14: '#fff0eb', // 珊瑚
-			  15: '#ffe0f0', // 玫红
-			  16: '#e0ffff', // 青色
-			  17: '#ffe0e0', // 酒红
-			  18: '#e0f5e0', // 墨绿
-			  19: '#e0e0f5'  // 藏青
-			};
-			backgroundColor = bgColors[this.currentBorderColor];
-			
-			// 2. 绘制边框和背景
 			// 首先清空画布
 			ctx.clearRect(0, 0, containerWidth, containerHeight);
 			
-			// 绘制整个容器带边框
-			ctx.setStrokeStyle(borderColor);
-			ctx.setLineWidth(borderWidth);
-			ctx.setFillStyle(backgroundColor);
-			ctx.beginPath();
-			this.drawRoundRect(ctx, borderWidth/2, borderWidth/2, containerWidth-borderWidth, containerHeight-borderWidth, borderRadius);
-			ctx.fill();
-			ctx.stroke();
+			// 2. 绘制背景图片
+			const bgPath = `/static/backgrounds/bg-${this.currentBorderColor}.png`;
+			ctx.drawImage(bgPath, 0, 0, containerWidth, containerHeight);
 			
-			// 3. 绘制四张照片 - 确保位置和间距与CSS一致
+			// 3. 绘制边框图片
+			const borderPath = `/static/borders/border-${this.currentBorderColor}.png`;
+			ctx.drawImage(borderPath, 0, 0, containerWidth, containerHeight);
+			
+			// 4. 绘制图案图片（如果有）
+			if (this.currentPattern > 0) {
+			  const patternPath = `/static/patterns/pattern-${this.currentPattern}.png`;
+			  ctx.drawImage(patternPath, 0, 0, containerWidth, containerHeight);
+			}
+			
+			// 5. 绘制四张照片
 			const padding = 40; // 内边距，与CSS中的padding一致
 			const photoWidth = containerWidth - (padding * 2);
 			const photoHeight = 230; // 照片高度
@@ -766,55 +763,7 @@
 			  }
 			}
 			
-			// 4. 绘制装饰元素 - 确保与首页的装饰元素一致
-			if (this.currentPattern !== 0) {
-			  const decorItems = this.getDecorations;
-			  
-			  // 根据图案索引获取颜色 - 与CSS中的颜色定义完全一致
-			  const patternColors = {
-				1: '#ff8da1', // 爱心
-				2: '#4169e1', // 星星
-				3: '#00bfff', // 气泡
-				4: '#ff8c00', // 阳光
-				5: '#da70d6', // 少女
-				6: '#ff4d4d', // 草莓
-				7: '#3cb371', // 薄荷
-				8: '#1e90ff', // 海洋
-				9: '#000000', // 几何
-				10: '#000000', // 墨迹
-				11: '#333333', // 线条
-				12: '#8b4513', // 复古
-				13: '#ff69b4', // 花瓣
-				14: '#9370db', // 音符
-				15: '#87ceeb', // 雪花
-				16: '#9932cc', // 蝴蝶
-				17: '#ffd700', // 月亮
-				18: '#ff6347', // 彩虹
-				19: '#ff8c00'  // 猫咪
-			  };
-			  
-			  const decorColor = patternColors[this.currentPattern] || '#000000';
-			  
-			  ctx.setFillStyle(decorColor);
-			  ctx.setTextAlign('center');
-			  ctx.setTextBaseline('middle');
-			  
-			  // 遍历所有装饰元素并绘制
-			  for (const item of decorItems) {
-				ctx.save();
-				ctx.translate(item.left + item.size / 2, item.top + item.size / 2);
-				ctx.rotate(item.rotate * Math.PI / 180);
-				
-				// 根据图案尺寸设置字体大小
-				ctx.setFontSize(item.size);
-				
-				// 绘制图案
-				ctx.fillText(item.icon, 0, 0);
-				ctx.restore();
-			  }
-			}
-			
-			// 5. 绘制时间戳 - 匹配首页时间戳样式
+			// 6. 绘制时间戳
 			const timestampY = containerHeight - 40; // 调整位置与首页一致
 			
 			ctx.setFillStyle('#666');
@@ -840,30 +789,6 @@
 			reject(error);
 		  }
 		});
-	  },
-  
-	  // 绘制圆角矩形 - 优化版本更准确地匹配CSS边框效果
-	  drawRoundRect(ctx, x, y, width, height, radius) {
-		ctx.beginPath();
-		// 左上角
-		ctx.arc(x + radius, y + radius, radius, Math.PI, Math.PI * 1.5);
-		// 上边
-		ctx.lineTo(x + width - radius, y);
-		// 右上角
-		ctx.arc(x + width - radius, y + radius, radius, Math.PI * 1.5, Math.PI * 2);
-		// 右边
-		ctx.lineTo(x + width, y + height - radius);
-		// 右下角
-		ctx.arc(x + width - radius, y + height - radius, radius, 0, Math.PI * 0.5);
-		// 下边
-		ctx.lineTo(x + radius, y + height);
-		// 左下角
-		ctx.arc(x + radius, y + height - radius, radius, Math.PI * 0.5, Math.PI);
-		// 左边
-		ctx.lineTo(x, y + radius);
-		// 回到起点
-		ctx.arc(x + radius, y + radius, radius, Math.PI, Math.PI * 1.5);
-		ctx.closePath();
 	  },
   
 	  // 为照片应用滤镜效果 - 小程序专用
@@ -1013,6 +938,72 @@
 	      title: `已选择${this.patterns[index].name}`,
 	      icon: 'none'
 	    });
+	  },
+  
+	  // 导出首页功能
+	  async exportHomePage() {
+		// 如果没有完成四格照片，提示用户
+		if (!this.isComplete) {
+		  uni.showToast({
+			title: '请先完成四格照片',
+			icon: 'none'
+		  });
+		  return;
+		}
+		
+		uni.showLoading({
+		  title: '正在导出...'
+		});
+		
+		try {
+		  // 使用Canvas绘制完整图片
+		  const canvas = await this.drawImageToCanvas();
+		  
+		  // 导出为图片
+		  const tempFilePath = await this.canvasToTempFilePath(canvas);
+		  
+		  // 保存到相册
+		  await new Promise((resolve, reject) => {
+			uni.saveImageToPhotosAlbum({
+			  filePath: tempFilePath,
+			  success: () => {
+				uni.showToast({
+				  title: '已保存到相册',
+				  icon: 'success'
+				});
+				resolve();
+			  },
+			  fail: (err) => {
+				// 如果是权限问题，引导用户授权
+				if (err.errMsg && err.errMsg.indexOf('auth') >= 0) {
+				  uni.showModal({
+					title: '提示',
+					content: '需要您授权保存图片到相册',
+					success: (res) => {
+					  if (res.confirm) {
+						uni.openSetting();
+					  }
+					}
+				  });
+				} else {
+				  uni.showToast({
+					title: '保存失败',
+					icon: 'none'
+				  });
+				}
+				reject(err);
+			  }
+			});
+		  });
+		} catch (error) {
+		  console.error('导出失败:', error);
+		  uni.showToast({
+			title: '导出失败',
+			icon: 'none'
+		  });
+		} finally {
+		  uni.hideLoading();
+		}
 	  }
 	}
   };
@@ -1039,6 +1030,14 @@
 	  font-weight: 600;
 	  color: #d81b60;  // 更温暖的标题颜色
 	  text-shadow: 2rpx 2rpx 4rpx rgba(216,27,96,0.2);
+	}
+  
+	.export-btn {
+	  font-size: 28rpx;
+	  color: #ff6b9a;
+	  padding: 10rpx 20rpx;
+	  border-radius: 30rpx;
+	  background-color: #fff5f8;
 	}
   }
   
@@ -1147,70 +1146,47 @@
 	}
   }
   
-  .grid-container {
-	width:500rpx;
+  .grid-container-wrapper {
+	width: 500rpx;
 	height: 1500rpx;
-	border-radius: 20rpx;
-	padding: 40rpx 40rpx 100rpx 40rpx; /* 底部留出更多空间给时间戳 */
 	position: relative;
-
-
-	display: flex;
-	flex-direction: column;
-	justify-content: space-between; /* 让照片均匀分布 */
-	gap: 0; /* 使用margin-bottom代替gap */
 	margin-bottom: 40rpx;
   
-	// 基础边框样式
-	&::before {
-	  content: '';
+	// 层叠图片样式
+	.background-image,
+	.border-image,
+	.pattern-image {
 	  position: absolute;
-	  border-radius: 20rpx;
-	  z-index: -1;
-	  border-width: 15rpx; // 模拟3mm出血
-	  border-style: solid;
-	}
-  
-	// 装饰元素基础样式
-	.decoration {
-	  position: absolute;
-	  pointer-events: none;
-	  z-index: 2;
-	  overflow: visible; // 允许装饰元素溢出容器
-	  border-radius: 20rpx;
-  
-	  // 装饰元素容器
-	  .decor-item {
-		position: absolute;
-		font-size: 26rpx;
-		display: flex;
-		justify-content: center;
-		align-items: center;
-		width: 26rpx;
-		height: 26rpx;
-		opacity: 0.95;
-		transition: all 0.3s ease;
-		transform-origin: center center;
-	  }
-	}
-  
-	// 时间戳样式
-	.timestamp {
-	  position: absolute;
-	  bottom: 25rpx;
+	  top: 0;
 	  left: 0;
-	  right: 0;
-	  text-align: center;
-	  font-size: 22rpx;
-	  color: #666;
-	  font-family: 'Courier New', monospace;
-	  letter-spacing: 1rpx;
-	  white-space: nowrap;
-	  padding: 8rpx 0;
-	  z-index: 3;
-	  margin: 0 auto;
-	  width: 80%;
-	  border-radius: 15rpx;
+	  width: 100%;
+	  height: 100%;
+	  border-radius: 20rpx;
+	}
+  
+	.background-image {
+	  z-index: 1; // 最底层
+	}
+  
+	.border-image {
+	  z-index: 2; // 中层
+	}
+  
+	.pattern-image {
+	  z-index: 3; // 顶层
+	}
+  
+	// 内容区域，包含照片和时间戳
+	.grid-content {
+	  position: relative;
+	  z-index: 5; // 内容层级高于图案
+	  width: 100%;
+	  height: 100%;
+	  padding: 40rpx 40rpx 100rpx 40rpx;
+	  box-sizing: border-box;
+	  display: flex;
+	  flex-direction: column;
+	  justify-content: space-between;
 	}
   }
   
@@ -1568,6 +1544,25 @@
     border-radius: 50%;
     background-color: #d81b60;
     box-shadow: 0 0 5rpx rgba(216,27,96,0.5);
+  }
+  
+  // 时间戳样式
+  .timestamp {
+    position: absolute;
+    bottom: 25rpx;
+    left: 0;
+    right: 0;
+    text-align: center;
+    font-size: 22rpx;
+    color: #666;
+    font-family: 'Courier New', monospace;
+    letter-spacing: 1rpx;
+    white-space: nowrap;
+    padding: 8rpx 0;
+    z-index: 6;
+    margin: 0 auto;
+    width: 80%;
+    border-radius: 15rpx;
   }
   </style>
   
