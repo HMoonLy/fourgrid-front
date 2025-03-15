@@ -17,6 +17,7 @@
           'border-color-' + borderColor,
           'pattern-' + patternType
         ]"
+        ref="gridContainer"
       >
         <!-- 装饰元素 -->
         <view class="decoration">
@@ -53,6 +54,14 @@
       </view>
     </view>
 
+    <!-- 用于导出的隐藏Canvas -->
+    <canvas 
+      canvas-id="exportCanvas" 
+      id="exportCanvas"
+      class="export-canvas"
+      ref="canvasView"
+    ></canvas>
+
     <!-- 操作按钮 -->
     <view class="actions">
       <button class="action-btn save" @tap="handleSave">
@@ -79,6 +88,12 @@
       </view>
       <view class="time">{{ formatTime(artwork && artwork.createdAt) }}</view>
     </view>
+
+    <!-- 隐藏的画布用于图片合成 -->
+    <canvas 
+      canvas-id="photoGridCanvas"
+      style="width:500px;height:1500px;position:fixed;top:-9999px;left:-9999px;"
+    ></canvas>
   </view>
 </template>
 
@@ -292,24 +307,37 @@ export default {
       }
     },
 
-    // 保存到相册
+    // 保存到相册 - 使用与首页相同的canvas绘制逻辑
     async handleSave() {
       if (!this.artwork?.combinedUrl) return;
+      
       try {
-        // 使用uni.saveImageToPhotosAlbum保存图片
+        uni.showLoading({
+          title: '保存中...'
+        });
+        
+        // 绘制图像到Canvas
+        const canvas = await this.drawImageToCanvas();
+        
+        // 导出为图片
+        const tempFilePath = await this.canvasToTempFilePath(canvas);
+        
+        // 保存到相册
         await new Promise((resolve, reject) => {
           uni.saveImageToPhotosAlbum({
-            filePath: this.artwork.combinedUrl,
+            filePath: tempFilePath,
             success: resolve,
             fail: reject
           });
         });
         
+        uni.hideLoading();
         uni.showToast({
           title: '保存成功',
           icon: 'success'
         });
       } catch (error) {
+        uni.hideLoading();
         console.error('保存失败:', error);
         // 如果是权限问题，提示用户授权
         if (error.errMsg && error.errMsg.includes('auth')) {
@@ -330,6 +358,243 @@ export default {
           });
         }
       }
+    },
+    
+    // 绘制图片到Canvas - 与首页保持一致
+    async drawImageToCanvas() {
+      return new Promise(async (resolve, reject) => {
+        try {
+          // 1. 创建canvas上下文
+          const canvasId = 'photoGridCanvas';
+          
+          // 确保DOM已渲染
+          await this.$nextTick();
+          
+          // 获取canvas上下文
+          const ctx = uni.createCanvasContext(canvasId, this);
+          
+          // 设置画布参数
+          const containerWidth = 500;
+          const containerHeight = 1500;
+          const borderRadius = 20;
+          const borderWidth = this.borderColor === 8 ? 20 : 15; // 黑色边框特殊处理
+          
+          // 获取边框颜色
+          const borderColors = {
+            0: '#ff9eb5', // 粉色
+            1: '#4a7bff', // 蓝色
+            2: '#47c1ff', // 浅蓝
+            3: '#ffb347', // 橙色
+            4: '#c490e4', // 紫色
+            5: '#ff7c7c', // 红色
+            6: '#7dd181', // 绿色
+            7: '#5d9cec', // 深蓝
+            8: '#333333', // 黑色
+            9: '#9e9e9e', // 灰色
+            10: '#a67c52', // 咖啡
+            11: '#c0c0c0', // 银色
+            12: '#e6c200', // 金色
+            13: '#98d8d8', // 薄荷
+            14: '#ff7f50', // 珊瑚
+            15: '#ff1493', // 玫红
+            16: '#40e0d0', // 青色
+            17: '#8b0000', // 酒红
+            18: '#006400', // 墨绿
+            19: '#000080'  // 藏青
+          };
+          const borderColor = borderColors[this.borderColor] || '#ff9eb5';
+          
+          // 确定背景颜色
+          const bgColors = {
+            0: '#fff5f7', // 粉色
+            1: '#e6f2ff', // 蓝色
+            2: '#e6faff', // 浅蓝
+            3: '#fff8ee', // 橙色
+            4: '#f9f0ff', // 紫色
+            5: '#fff0f0', // 红色
+            6: '#f0fff4', // 绿色
+            7: '#f0f8ff', // 深蓝
+            8: '#f8f8f8', // 黑色
+            9: '#f5f5f5', // 灰色
+            10: '#fff8f4', // 咖啡
+            11: '#fafafa', // 银色
+            12: '#fffcf0', // 金色
+            13: '#e0f5f5', // 薄荷
+            14: '#fff0eb', // 珊瑚
+            15: '#ffe0f0', // 玫红
+            16: '#e0ffff', // 青色
+            17: '#ffe0e0', // 酒红
+            18: '#e0f5e0', // 墨绿
+            19: '#e0e0f5'  // 藏青
+          };
+          const backgroundColor = bgColors[this.borderColor] || '#fff5f7';
+          
+          // 2. 绘制边框和背景
+          // 首先清空画布
+          ctx.clearRect(0, 0, containerWidth, containerHeight);
+          
+          // 绘制整个容器带边框
+          ctx.setStrokeStyle(borderColor);
+          ctx.setLineWidth(borderWidth);
+          ctx.setFillStyle(backgroundColor);
+          ctx.beginPath();
+          this.drawRoundRect(ctx, borderWidth/2, borderWidth/2, containerWidth-borderWidth, containerHeight-borderWidth, borderRadius);
+          ctx.fill();
+          ctx.stroke();
+          
+          // 3. 绘制图片
+          const padding = 40; // 内边距，与CSS中的padding一致
+          const photoWidth = containerWidth - (padding * 2);
+          
+          // 添加已合成的图片
+          if (this.artwork?.combinedUrl) {
+            // 获取四格照片的原始路径数组
+            const photos = uni.getStorageSync('gridPhotos') || [];
+            
+            if (photos.length === 4) {
+              // 如果有原始照片数组，绘制四张照片
+              const photoHeight = 230; // 照片高度
+              const photoSpacing = 20; // 照片间距
+              
+              // 计算照片位置
+              const photoPositions = [
+                { x: padding, y: padding },
+                { x: padding, y: padding + photoHeight + photoSpacing },
+                { x: padding, y: padding + (photoHeight + photoSpacing) * 2 },
+                { x: padding, y: padding + (photoHeight + photoSpacing) * 3 }
+              ];
+              
+              // 绘制每张照片
+              for (let i = 0; i < 4; i++) {
+                if (photos[i]) {
+                  ctx.drawImage(photos[i], photoPositions[i].x, photoPositions[i].y, photoWidth, photoHeight);
+                }
+              }
+            } else {
+              // 如果没有原始照片数组，直接绘制合成后的图片
+              ctx.drawImage(this.artwork.combinedUrl, padding, padding, photoWidth, photoHeight * 4 + 60);
+            }
+          }
+          
+          // 4. 绘制装饰元素
+          if (this.patternType !== 0) {
+            const decorItems = this.getDecorations;
+            
+            // 根据图案索引获取颜色
+            const patternColors = {
+              1: '#ff8da1', // 爱心
+              2: '#4169e1', // 星星
+              3: '#00bfff', // 气泡
+              4: '#ff8c00', // 阳光
+              5: '#da70d6', // 少女
+              6: '#ff4d4d', // 草莓
+              7: '#3cb371', // 薄荷
+              8: '#1e90ff', // 海洋
+              9: '#000000', // 几何
+              10: '#000000', // 墨迹
+              11: '#333333', // 线条
+              12: '#8b4513', // 复古
+              13: '#ff69b4', // 花瓣
+              14: '#9370db', // 音符
+              15: '#87ceeb', // 雪花
+              16: '#9932cc', // 蝴蝶
+              17: '#ffd700', // 月亮
+              18: '#ff6347', // 彩虹
+              19: '#ff8c00'  // 猫咪
+            };
+            
+            const decorColor = patternColors[this.patternType] || '#000000';
+            
+            ctx.setFillStyle(decorColor);
+            ctx.setTextAlign('center');
+            ctx.setTextBaseline('middle');
+            
+            // 遍历所有装饰元素并绘制
+            for (const item of decorItems) {
+              ctx.save();
+              ctx.translate(item.left + item.size / 2, item.top + item.size / 2);
+              ctx.rotate(item.rotate * Math.PI / 180);
+              
+              // 根据图案尺寸设置字体大小
+              ctx.setFontSize(item.size);
+              
+              // 绘制图案
+              ctx.fillText(item.icon, 0, 0);
+              ctx.restore();
+            }
+          }
+          
+          // 5. 绘制时间戳
+          const timestampY = containerHeight - 40; // 调整位置与首页一致
+          
+          ctx.setFillStyle('#666');
+          ctx.setFontSize(22);
+          ctx.setTextAlign('center');
+          ctx.setTextBaseline('middle');
+          ctx.fillText(`Picapica ${this.currentTime}`, containerWidth / 2, timestampY);
+          
+          // 执行绘制
+          ctx.draw(false, () => {
+            // 延迟一点时间确保canvas已经绘制完成
+            setTimeout(() => {
+              // 返回canvas节点供后续处理
+              resolve({
+                canvasId,
+                width: containerWidth,
+                height: containerHeight
+              });
+            }, 500); // 增加延迟时间，确保复杂绘制能够完成
+          });
+        } catch (error) {
+          console.error('绘制Canvas失败:', error);
+          reject(error);
+        }
+      });
+    },
+    
+    // 绘制圆角矩形 - 与首页保持一致
+    drawRoundRect(ctx, x, y, width, height, radius) {
+      ctx.beginPath();
+      // 左上角
+      ctx.arc(x + radius, y + radius, radius, Math.PI, Math.PI * 1.5);
+      // 上边
+      ctx.lineTo(x + width - radius, y);
+      // 右上角
+      ctx.arc(x + width - radius, y + radius, radius, Math.PI * 1.5, Math.PI * 2);
+      // 右边
+      ctx.lineTo(x + width, y + height - radius);
+      // 右下角
+      ctx.arc(x + width - radius, y + height - radius, radius, 0, Math.PI * 0.5);
+      // 下边
+      ctx.lineTo(x + radius, y + height);
+      // 左下角
+      ctx.arc(x + radius, y + height - radius, radius, Math.PI * 0.5, Math.PI);
+      // 左边
+      ctx.lineTo(x, y + radius);
+      // 回到起点
+      ctx.arc(x + radius, y + radius, radius, Math.PI, Math.PI * 1.5);
+      ctx.closePath();
+    },
+    
+    // 将Canvas导出为临时文件路径 - 与首页保持一致
+    async canvasToTempFilePath(canvas) {
+      return new Promise((resolve, reject) => {
+        uni.canvasToTempFilePath({
+          canvasId: canvas.canvasId,
+          width: canvas.width,
+          height: canvas.height,
+          destWidth: canvas.width * 2, // 使用2倍分辨率提高清晰度
+          destHeight: canvas.height * 2,
+          quality: 1,
+          success: (res) => {
+            resolve(res.tempFilePath);
+          },
+          fail: (err) => {
+            console.error('导出图片失败:', err);
+            reject(err);
+          }
+        }, this);
+      });
     },
 
     // 分享
@@ -823,5 +1088,16 @@ export default {
 
 .pattern-19 .decor-item {
   color: #ff8c00; // 猫咪装饰颜色
+}
+
+.export-canvas {
+  position: fixed;
+  left: -2000px;
+  top: -2000px;
+  width: 500rpx;
+  height: 1500rpx;
+  z-index: -9999;
+  opacity: 0;
+  pointer-events: none;
 }
 </style> 
