@@ -29,22 +29,6 @@
     </view>
     
     <view class="section">
-      <view class="section-title">导出资源说明</view>
-      <view class="description">
-        由于小程序权限限制，生成的资源文件无法直接保存到静态目录。请按以下步骤操作：
-        <view class="steps">
-          1. 点击上方按钮生成所有资源图片
-          2. 生成完成后，所有资源将保存到您的相册中
-          3. 请将这些图片手动下载到电脑，并放入项目的以下目录：
-          <view class="code-path">/fourgrid-front/fourgrid-miniapp/static/backgrounds/</view>
-          <view class="code-path">/fourgrid-front/fourgrid-miniapp/static/borders/</view>
-          <view class="code-path">/fourgrid-front/fourgrid-miniapp/static/patterns/</view>
-          4. 文件名应保持原样：bg-0.png, border-0.png, pattern-1.png 等
-        </view>
-      </view>
-    </view>
-    
-    <view class="section">
       <view class="section-title">资源查看</view>
       <view class="description">查看已生成的静态资源和状态。</view>
       <button class="btn view-btn" @tap="checkResources">
@@ -480,22 +464,6 @@ export default {
     color: #666;
     margin-bottom: 30rpx;
     line-height: 1.5;
-  }
-  
-  .steps {
-    margin-top: 20rpx;
-    line-height: 1.6;
-  }
-  
-  .code-path {
-    background-color: #f5f5f5;
-    padding: 12rpx 20rpx;
-    border-radius: 8rpx;
-    margin: 10rpx 0;
-    font-family: Consolas, Monaco, 'Courier New', monospace;
-    font-size: 26rpx;
-    color: #d81b60;
-    word-break: break-all;
   }
 }
 

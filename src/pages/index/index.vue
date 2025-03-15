@@ -3,8 +3,9 @@
 	  <!-- 顶部操作栏 -->
 	  <view class="header">
 		<text class="title">人生四格</text>
-		<text class="export-btn" @tap="exportHomePage">导出</text>
 	  </view>
+  
+
   
 	  <!-- 边框选择器 -->
 	  <view class="selector-section">
@@ -65,6 +66,8 @@
 		  class="background-image"
 		  :src="'/static/backgrounds/bg-' + currentBorderColor + '.png'"
 		  mode="aspectFill"
+		  @error="handleImageError('background', currentBorderColor)"
+		  @load="handleImageLoad('background', currentBorderColor)"
 		/>
   
 		<!-- 中层边框图片 -->
@@ -72,6 +75,8 @@
 		  class="border-image"
 		  :src="'/static/borders/border-' + currentBorderColor + '.png'"
 		  mode="aspectFill"
+		  @error="handleImageError('border', currentBorderColor)"
+		  @load="handleImageLoad('border', currentBorderColor)"
 		/>
 		
 		<!-- 上层图案图片 -->
@@ -80,6 +85,8 @@
 		  class="pattern-image"
 		  :src="'/static/patterns/pattern-' + currentPattern + '.png'"
 		  mode="aspectFill"
+		  @error="handleImageError('pattern', currentPattern)"
+		  @load="handleImageLoad('pattern', currentPattern)"
 		/>
   
 		<!-- 内容区域 - 照片和时间戳 -->
@@ -97,6 +104,8 @@
 			  :style="photoStyles[index]"
 			  mode="aspectFill" 
 			  class="photo"
+			  @error="handleImageError('photo', index)"
+			  @load="handleImageLoad('photo', index)"
 			/>
 			<view v-else class="placeholder">
 			  <text class="plus">+</text>
@@ -146,6 +155,7 @@
 	    canvas-id="bgCanvas"
 	    style="width:500px;height:1500px;position:fixed;top:-9999px;left:-9999px;"
 	  ></canvas>
+  
 	</view>
   </template>
   
@@ -155,6 +165,7 @@
   import { getCurrentUser } from '@/utils/auth';
   import { artworkApi } from '@/utils/api';
   // import { capturePageAndSave } from '@/utils/page-renderer';
+  import { generateGridPhoto } from '@/utils/image-exporter';
   
   export default {
 	data() {
@@ -172,6 +183,7 @@
 		// 当前时间
 		currentTime: '',
 		currentBorderColor: 0, // 当前选择的边框颜色
+		showDebug: true, // 显示调试信息
 		borderColors: [
 		  { name: '粉色', color: '#ff9eb5' },
 		  { name: '蓝色', color: '#4a7bff' },
@@ -423,6 +435,32 @@
 	},
   
 	methods: {
+	  // 图片加载错误处理
+	  handleImageError(type, index) {
+		const errorPath = `/static/${type}s/${type}-${index}.png`;
+		console.error(`${type}图片加载失败，索引: ${index}，路径: ${errorPath}`);
+		
+		// 显示UI错误提示
+		uni.showToast({
+		  title: `${type}图片加载失败`,
+		  icon: 'none',
+		  duration: 2000
+		});
+		
+		// 尝试记录更详细的错误信息
+		uni.getImageInfo({
+		  src: errorPath,
+		  fail: (err) => {
+			console.error(`获取${type}图片详细信息失败:`, err);
+		  }
+		});
+	  },
+	  
+	  // 图片加载成功处理
+	  handleImageLoad(type, index) {
+		console.log(`${type}图片加载成功，索引: ${index}`);
+	  },
+	  
 	  // 页面初始化
 	  async initPage() {
 		try {
@@ -651,11 +689,14 @@
 		});
   
 		try {
-		  // 创建绘制任务
-		  const canvas = await this.drawImageToCanvas();
-		  
-		  // 导出为图片
-		  const tempFilePath = await this.canvasToTempFilePath(canvas);
+		  // 使用新的图片生成工具函数
+		  const tempFilePath = await generateGridPhoto({
+			photos: this.photos,
+			borderColor: this.currentBorderColor,
+			patternType: this.currentPattern,
+			timestamp: this.currentTime,
+			photoFilters: this.photoFilters
+		  }, this);
 		  
 		  // 保存生成的图片和相关数据到本地存储
 		  uni.setStorageSync('gridPhotos', this.photos);
@@ -677,236 +718,6 @@
 		  });
 		  console.error('生成失败:', error);
 		}
-	  },
-  
-	  // 绘制图片到Canvas - 使用静态资源
-	  async drawImageToCanvas() {
-		return new Promise(async (resolve, reject) => {
-		  try {
-			// 1. 创建canvas上下文
-			const canvasId = 'photoGridCanvas';
-			
-			// 确保DOM已渲染
-			await this.$nextTick();
-			
-			// 获取canvas上下文
-			const ctx = uni.createCanvasContext(canvasId, this);
-			
-			// 画布尺寸
-			const containerWidth = 500;
-			const containerHeight = 1500;
-			
-			// 首先清空画布
-			ctx.clearRect(0, 0, containerWidth, containerHeight);
-			
-			// 2. 绘制背景图片
-			const bgPath = `/static/backgrounds/bg-${this.currentBorderColor}.png`;
-			ctx.drawImage(bgPath, 0, 0, containerWidth, containerHeight);
-			
-			// 3. 绘制边框图片
-			const borderPath = `/static/borders/border-${this.currentBorderColor}.png`;
-			ctx.drawImage(borderPath, 0, 0, containerWidth, containerHeight);
-			
-			// 4. 绘制图案图片（如果有）
-			if (this.currentPattern > 0) {
-			  const patternPath = `/static/patterns/pattern-${this.currentPattern}.png`;
-			  ctx.drawImage(patternPath, 0, 0, containerWidth, containerHeight);
-			}
-			
-			// 5. 绘制四张照片
-			const padding = 40; // 内边距，与CSS中的padding一致
-			const photoWidth = containerWidth - (padding * 2);
-			const photoHeight = 230; // 照片高度
-			const photoSpacing = 20; // 照片间距
-			
-			// 计算照片位置
-			const photoPositions = [
-			  { x: padding, y: padding },
-			  { x: padding, y: padding + photoHeight + photoSpacing },
-			  { x: padding, y: padding + (photoHeight + photoSpacing) * 2 },
-			  { x: padding, y: padding + (photoHeight + photoSpacing) * 3 }
-			];
-			
-			// 绘制每张照片
-			for (let i = 0; i < 4; i++) {
-			  if (this.photos[i]) {
-				// 绘制照片
-				ctx.drawImage(this.photos[i], photoPositions[i].x, photoPositions[i].y, photoWidth, photoHeight);
-				
-				// 获取滤镜索引并应用滤镜效果
-				const filterIndex = this.photoFilters[i] || 0;
-				if (filterIndex > 0) {
-				  this.drawFilterOverlay(ctx, photoPositions[i].x, photoPositions[i].y, photoWidth, photoHeight, filterIndex);
-				}
-			  } else {
-				// 如果没有照片，绘制占位符
-				ctx.setFillStyle('#fafafa');
-				ctx.fillRect(photoPositions[i].x, photoPositions[i].y, photoWidth, photoHeight);
-				
-				// 绘制边框
-				ctx.setStrokeStyle('#ddd');
-				ctx.setLineWidth(2);
-				ctx.setLineDash([5, 5]);
-				ctx.strokeRect(photoPositions[i].x, photoPositions[i].y, photoWidth, photoHeight);
-				
-				// 绘制"+"号
-				ctx.setFillStyle('#bdbdbd');
-				ctx.setFontSize(60);
-				ctx.setTextAlign('center');
-				ctx.setTextBaseline('middle');
-				ctx.fillText('+', photoPositions[i].x + photoWidth / 2, photoPositions[i].y + photoHeight / 2 - 20);
-				
-				// 绘制提示文字
-				ctx.setFillStyle('#9e9e9e');
-				ctx.setFontSize(26);
-				ctx.fillText(i === 0 ? '开始拍照' : '继续拍照', photoPositions[i].x + photoWidth / 2, photoPositions[i].y + photoHeight / 2 + 20);
-			  }
-			}
-			
-			// 6. 绘制时间戳
-			const timestampY = containerHeight - 40; // 调整位置与首页一致
-			
-			ctx.setFillStyle('#666');
-			ctx.setFontSize(22);
-			ctx.setTextAlign('center');
-			ctx.setTextBaseline('middle');
-			ctx.fillText(`Picapica ${this.currentTime}`, containerWidth / 2, timestampY);
-			
-			// 执行绘制
-			ctx.draw(false, () => {
-			  // 延迟一点时间确保canvas已经绘制完成
-			  setTimeout(() => {
-				// 返回canvas节点供后续处理
-				resolve({
-				  canvasId,
-				  width: containerWidth,
-				  height: containerHeight
-				});
-			  }, 500); // 增加延迟时间，确保复杂绘制能够完成
-			});
-		  } catch (error) {
-			console.error('绘制Canvas失败:', error);
-			reject(error);
-		  }
-		});
-	  },
-  
-	  // 为照片应用滤镜效果 - 小程序专用
-	  drawFilterOverlay(ctx, x, y, width, height, filterIndex) {
-		ctx.save();
-		
-		// 根据滤镜索引应用不同的效果
-		switch (filterIndex) {
-		  case 1: // 暖阳
-			ctx.setGlobalAlpha(0.5);
-			ctx.setFillStyle('rgba(255, 200, 100, 0.3)');
-			ctx.fillRect(x, y, width, height);
-			// 增加额外的暖色调
-			ctx.setGlobalAlpha(0.2);
-			ctx.setFillStyle('rgba(255, 160, 60, 0.25)');
-			ctx.fillRect(x, y, width, height);
-			break;
-		  case 2: // 黑白
-			// 使用灰度滤镜模拟黑白效果
-			ctx.setGlobalAlpha(1.0);
-			// 绘制黑白效果（两层叠加）
-			ctx.setFillStyle('rgba(0, 0, 0, 0.6)');
-			ctx.fillRect(x, y, width, height);
-			ctx.setGlobalCompositeOperation('luminosity');
-			ctx.setFillStyle('rgba(255, 255, 255, 0.5)');
-			ctx.fillRect(x, y, width, height);
-			break;
-		  case 3: // 复古
-			ctx.setGlobalAlpha(0.6);
-			ctx.setFillStyle('rgba(255, 230, 170, 0.4)');
-			ctx.fillRect(x, y, width, height);
-			// 添加复古暗角效果
-			ctx.setGlobalAlpha(0.3);
-			ctx.setFillStyle('rgba(120, 100, 80, 0.3)');
-			ctx.fillRect(x, y, width, height);
-			break;
-		  case 4: // 清新
-			ctx.setGlobalAlpha(0.3);
-			ctx.setFillStyle('rgba(100, 255, 200, 0.25)');
-			ctx.fillRect(x, y, width, height);
-			// 增加亮度
-			ctx.setGlobalAlpha(0.1);
-			ctx.setFillStyle('rgba(255, 255, 255, 0.3)');
-			ctx.fillRect(x, y, width, height);
-			break;
-		  case 5: // 淡雅
-			ctx.setGlobalAlpha(0.3);
-			ctx.setFillStyle('rgba(240, 240, 255, 0.4)');
-			ctx.fillRect(x, y, width, height);
-			break;
-		  case 6: // 粉嫩
-			ctx.setGlobalAlpha(0.4);
-			ctx.setFillStyle('rgba(255, 150, 200, 0.3)');
-			ctx.fillRect(x, y, width, height);
-			// 增加额外的粉色调
-			ctx.setGlobalAlpha(0.2);
-			ctx.setFillStyle('rgba(255, 200, 220, 0.25)');
-			ctx.fillRect(x, y, width, height);
-			break;
-		  case 7: // 冷色
-			ctx.setGlobalAlpha(0.4);
-			ctx.setFillStyle('rgba(100, 180, 255, 0.3)');
-			ctx.fillRect(x, y, width, height);
-			// 增加额外的蓝色调
-			ctx.setGlobalAlpha(0.2);
-			ctx.setFillStyle('rgba(140, 190, 230, 0.25)');
-			ctx.fillRect(x, y, width, height);
-			break;
-		  case 8: // 胶片
-			ctx.setGlobalAlpha(0.5);
-			ctx.setFillStyle('rgba(100, 80, 60, 0.3)');
-			ctx.fillRect(x, y, width, height);
-			// 增加胶片特有的颗粒感
-			ctx.setGlobalAlpha(0.2);
-			for (let i = 0; i < 100; i++) {
-			  const randomX = x + Math.random() * width;
-			  const randomY = y + Math.random() * height;
-			  const randomSize = Math.random() * 3 + 1;
-			  ctx.setFillStyle('rgba(0, 0, 0, 0.1)');
-			  ctx.fillRect(randomX, randomY, randomSize, randomSize);
-			}
-			break;
-		  case 9: // 日系
-			ctx.setGlobalAlpha(0.4);
-			ctx.setFillStyle('rgba(255, 240, 230, 0.3)');
-			ctx.fillRect(x, y, width, height);
-			// 增加日系特有的柔和高光
-			ctx.setGlobalAlpha(0.1);
-			ctx.setFillStyle('rgba(255, 255, 255, 0.3)');
-			ctx.fillRect(x, y, width, height);
-			break;
-		  default:
-			// 不应用滤镜
-			break;
-		}
-		
-		ctx.restore();
-	  },
-  
-	  // 将Canvas导出为临时文件路径
-	  async canvasToTempFilePath(canvas) {
-		return new Promise((resolve, reject) => {
-		  uni.canvasToTempFilePath({
-			canvasId: canvas.canvasId,
-			width: canvas.width,
-			height: canvas.height,
-			destWidth: canvas.width * 2, // 使用2倍分辨率提高清晰度
-			destHeight: canvas.height * 2,
-			quality: 1,
-			success: (res) => {
-			  resolve(res.tempFilePath);
-			},
-			fail: (err) => {
-			  console.error('导出图片失败:', err);
-			  reject(err);
-			}
-		  }, this);
-		});
 	  },
   
 	  // 更新时间的方法
@@ -1004,6 +815,142 @@
 		} finally {
 		  uni.hideLoading();
 		}
+	  },
+  
+	  // 调试方法 - 测试资源加载
+	  testResourceLoading() {
+		// 创建一个临时图片测试加载
+		const bgUrl = `/static/backgrounds/bg-${this.currentBorderColor}.png`;
+		const borderUrl = `/static/borders/border-${this.currentBorderColor}.png`;
+		const patternUrl = this.currentPattern > 0 ? `/static/patterns/pattern-${this.currentPattern}.png` : '';
+		
+		console.log('测试加载资源:');
+		console.log('背景图片:', bgUrl);
+		console.log('边框图片:', borderUrl);
+		console.log('图案图片:', patternUrl);
+		
+		// 显示正在测试的提示
+		uni.showToast({
+		  title: '正在测试资源加载...',
+		  icon: 'loading',
+		  duration: 2000
+		});
+		
+		// 测试背景图片
+		uni.getImageInfo({
+		  src: bgUrl,
+		  success: (res) => {
+			console.log('背景图片加载成功:', res);
+			console.log('背景图片宽度:', res.width, '高度:', res.height, '格式:', res.type);
+			uni.showToast({
+			  title: '背景图片加载成功',
+			  icon: 'success'
+			});
+		  },
+		  fail: (err) => {
+			console.error('背景图片加载失败:', err);
+			uni.showToast({
+			  title: '背景图片加载失败',
+			  icon: 'none'
+			});
+		  }
+		});
+		
+		// 测试边框图片
+		uni.getImageInfo({
+		  src: borderUrl,
+		  success: (res) => {
+			console.log('边框图片加载成功:', res);
+			console.log('边框图片宽度:', res.width, '高度:', res.height, '格式:', res.type);
+			uni.showToast({
+			  title: '边框图片加载成功',
+			  icon: 'success'
+			});
+		  },
+		  fail: (err) => {
+			console.error('边框图片加载失败:', err);
+			uni.showToast({
+			  title: '边框图片加载失败',
+			  icon: 'none'
+			});
+		  }
+		});
+		
+		// 测试图案图片
+		if (patternUrl) {
+		  uni.getImageInfo({
+			src: patternUrl,
+			success: (res) => {
+			  console.log('图案图片加载成功:', res);
+			  console.log('图案图片宽度:', res.width, '高度:', res.height, '格式:', res.type);
+			  uni.showToast({
+				title: '图案图片加载成功',
+				icon: 'success'
+			  });
+			},
+			fail: (err) => {
+			  console.error('图案图片加载失败:', err);
+			  uni.showToast({
+				title: '图案图片加载失败',
+				icon: 'none'
+			  });
+			}
+		  });
+		}
+		
+		// 检查文件系统中是否能直接访问这些文件
+		try {
+		  const fs = uni.getFileSystemManager();
+		  console.log('尝试查看文件系统中的资源:');
+		  
+		  // 列出静态资源目录
+		  try {
+			const staticFiles = fs.readdirSync('/static');
+			console.log('静态资源目录列表:', staticFiles);
+		  } catch (e) {
+			console.error('无法访问静态资源目录:', e);
+		  }
+		} catch (error) {
+		  console.error('文件系统操作失败:', error);
+		}
+	  },
+	  
+	  // 清除静态资源缓存
+	  clearStaticCache() {
+		// 清除小程序缓存
+		uni.clearStorageSync();
+		// 清除文件系统缓存
+		try {
+		  const fs = uni.getFileSystemManager();
+		  fs.rmdir({
+			dirPath: `${uni.env.USER_DATA_PATH}/temp`,
+			recursive: true,
+			success: () => {
+			  console.log('文件缓存已清除');
+			  uni.showToast({
+				title: '缓存已清除',
+				icon: 'success'
+			  });
+			},
+			fail: (err) => {
+			  console.error('清除文件缓存失败:', err);
+			}
+		  });
+		} catch (error) {
+		  console.error('清除缓存操作失败:', error);
+		}
+		
+		// 通知用户缓存已清除
+		uni.showToast({
+		  title: '缓存已清除，请刷新页面',
+		  icon: 'none',
+		  duration: 2000
+		});
+		
+		// 3秒后重载页面
+		setTimeout(() => {
+		  this.initPage();
+		}, 3000);
 	  }
 	}
   };
@@ -1174,6 +1121,8 @@
   
 	.pattern-image {
 	  z-index: 3; // 顶层
+	  mix-blend-mode: multiply; // 添加混合模式，让白色部分变为透明
+	  opacity: 0.85; // 稍微降低不透明度，增强混合效果
 	}
   
 	// 内容区域，包含照片和时间戳
@@ -1544,6 +1493,44 @@
     border-radius: 50%;
     background-color: #d81b60;
     box-shadow: 0 0 5rpx rgba(216,27,96,0.5);
+  }
+  
+  // 调试信息样式
+  .debug-info {
+    width: 100%;
+    background-color: rgba(0, 0, 0, 0.8);
+    color: #fff;
+    padding: 15rpx;
+    margin-bottom: 20rpx;
+    border-radius: 10rpx;
+    font-size: 24rpx;
+    
+    .debug-title {
+      font-weight: bold;
+      display: block;
+      text-align: center;
+      margin-bottom: 10rpx;
+      font-size: 28rpx;
+    }
+    
+    .debug-item {
+      margin-bottom: 10rpx;
+      
+      text {
+        display: block;
+        line-height: 1.5;
+      }
+    }
+    
+    .small-btn {
+      font-size: 24rpx;
+      height: 60rpx;
+      line-height: 60rpx;
+      margin: 10rpx 0;
+      background-color: #333;
+      color: #fff;
+      border-radius: 30rpx;
+    }
   }
   
   // 时间戳样式

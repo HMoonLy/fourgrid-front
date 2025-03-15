@@ -173,21 +173,21 @@ export function generateBorderImage(index, borderColor, backgroundColor) {
                         fileType: 'png',
                         quality: 1,
                         success: (res) => {
+                            // 这里只是用Canvas生成临时图片，通常需要进一步保存到项目目录
                             console.log(`边框${index}生成成功:`, res.tempFilePath);
 
-                            // 文件命名
-                            const fileName = `border-${index}.png`;
-
-                            // 保存到相册
-                            uni.saveImageToPhotosAlbum({
-                                filePath: res.tempFilePath,
-                                success: () => {
-                                    console.log(`边框图片${fileName}已保存到相册`);
-                                },
-                                fail: (err) => {
-                                    console.error(`保存边框图片${fileName}到相册失败:`, err);
-                                }
-                            });
+                            // 保存图片到本地目录（这部分代码仅作参考，实际平台可能不支持）
+                            try {
+                                // #ifdef APP-PLUS || H5
+                                // 在APP或H5平台可以尝试保存
+                                const fileName = `border-${index}.png`;
+                                const filePath = `${uni.env.USER_DATA_PATH}/${fileName}`;
+                                console.log('尝试保存图片到:', filePath);
+                                // 实际保存代码根据平台而定
+                                // #endif
+                            } catch (e) {
+                                console.error('保存图片失败:', e);
+                            }
 
                             resolve(res.tempFilePath);
                         },
@@ -313,22 +313,8 @@ export function generatePatternImage(index, icons, color) {
                         fileType: 'png',
                         quality: 1,
                         success: (res) => {
+                            // 这里只是用Canvas生成临时图片，通常需要进一步保存到项目目录
                             console.log(`图案${index}生成成功:`, res.tempFilePath);
-
-                            // 文件命名
-                            const fileName = `pattern-${index}.png`;
-
-                            // 保存到相册
-                            uni.saveImageToPhotosAlbum({
-                                filePath: res.tempFilePath,
-                                success: () => {
-                                    console.log(`图案图片${fileName}已保存到相册`);
-                                },
-                                fail: (err) => {
-                                    console.error(`保存图案图片${fileName}到相册失败:`, err);
-                                }
-                            });
-
                             resolve(res.tempFilePath);
                         },
                         fail: (err) => {
@@ -378,21 +364,6 @@ export function generateBackgroundImage(index, backgroundColor) {
                         quality: 1,
                         success: (res) => {
                             console.log(`背景${index}生成成功:`, res.tempFilePath);
-
-                            // 文件命名
-                            const fileName = `bg-${index}.png`;
-
-                            // 保存到相册
-                            uni.saveImageToPhotosAlbum({
-                                filePath: res.tempFilePath,
-                                success: () => {
-                                    console.log(`背景图片${fileName}已保存到相册`);
-                                },
-                                fail: (err) => {
-                                    console.error(`保存背景图片${fileName}到相册失败:`, err);
-                                }
-                            });
-
                             resolve(res.tempFilePath);
                         },
                         fail: (err) => {

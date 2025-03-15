@@ -1,4 +1,4 @@
-const BASE_URL = process.env.VUE_APP_API_URL;
+const BASE_URL = process.env.VUE_APP_API_BASE_URL;
 const MAX_FILE_SIZE = process.env.VUE_APP_MAX_FILE_SIZE;
 
 // 统一错误处理
