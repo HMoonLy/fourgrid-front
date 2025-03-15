@@ -123,9 +123,9 @@ export const generateGridPhoto = async(options, context) => {
             // 获取canvas上下文
             const ctx = uni.createCanvasContext(canvasId, context);
 
-            // 画布尺寸
-            const containerWidth = 500;
-            const containerHeight = 1500;
+            // 画布尺寸 - 更新为更窄的尺寸，参照参考图
+            const containerWidth = 380; // 从500减少到380
+            const containerHeight = 1050; // 保持高度不变
 
             // 首先清空画布
             ctx.clearRect(0, 0, containerWidth, containerHeight);
@@ -141,20 +141,18 @@ export const generateGridPhoto = async(options, context) => {
             // 4. 绘制图案图片（如果有）
             if (options.patternType > 0) {
                 const patternPath = `/static/patterns/pattern-${options.patternType}.png`;
-                // 添加合成模式模拟multiply效果
-                ctx.setGlobalAlpha(0.85); // 设置透明度
-                ctx.setGlobalCompositeOperation('multiply'); // 设置合成模式
+                // 仅使用透明度设置来模拟混合效果
+                ctx.setGlobalAlpha(0.75);
                 ctx.drawImage(patternPath, 0, 0, containerWidth, containerHeight);
                 // 恢复默认设置
                 ctx.setGlobalAlpha(1.0);
-                ctx.setGlobalCompositeOperation('source-over');
             }
 
-            // 5. 绘制四张照片
-            const padding = 40; // 内边距
-            const photoWidth = containerWidth - (padding * 2);
-            const photoHeight = 230; // 照片高度
-            const photoSpacing = 20; // 照片间距
+            // 5. 绘制四张照片 - 调整为更窄的照片，增加高度
+            const padding = 30; // 减少内边距，从40减少到30
+            const photoWidth = containerWidth - (padding * 2); // 照片宽度随画布宽度变窄
+            const photoHeight = 220; // 照片高度稍微增加，更接近参考图中的比例
+            const photoSpacing = 12; // 略微增加照片间距
 
             // 计算照片位置
             const photoPositions = [
@@ -178,8 +176,8 @@ export const generateGridPhoto = async(options, context) => {
                 }
             }
 
-            // 6. 绘制时间戳
-            const timestampY = containerHeight - 40; // 底部位置
+            // 6. 绘制时间戳 - 调整时间戳位置
+            const timestampY = photoPositions[3].y + photoHeight + 35; // 将时间戳定位在最后一张照片下方
 
             ctx.setFillStyle('#666');
             ctx.setFontSize(22);
@@ -236,13 +234,9 @@ export const applyFilterToCanvas = (ctx, x, y, width, height, filterIndex) => {
             ctx.fillRect(x, y, width, height);
             break;
         case 2: // 黑白
-            // 使用灰度滤镜模拟黑白效果
-            ctx.setGlobalAlpha(1.0);
-            // 绘制黑白效果（两层叠加）
+            // 使用灰度滤镜模拟黑白效果 - 移除不兼容的混合模式
+            ctx.setGlobalAlpha(0.8);
             ctx.setFillStyle('rgba(0, 0, 0, 0.6)');
-            ctx.fillRect(x, y, width, height);
-            ctx.setGlobalCompositeOperation('luminosity');
-            ctx.setFillStyle('rgba(255, 255, 255, 0.5)');
             ctx.fillRect(x, y, width, height);
             break;
         case 3: // 复古

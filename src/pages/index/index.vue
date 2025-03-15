@@ -131,29 +131,29 @@
 	  <!-- 隐藏的画布用于图片合成 -->
 	  <canvas 
 	    canvas-id="photoGridCanvas"
-	    style="width:500px;height:1500px;position:fixed;top:-9999px;left:-9999px;"
+	    style="width:380px;height:1050px;position:fixed;top:-9999px;left:-9999px;"
 	  ></canvas>
   
 	  <!-- 添加隐藏的Canvas用于截图 -->
 	  <canvas 
 	    canvas-id="captureCanvas"
-	    style="width:500px;height:1500px;position:fixed;top:-9999px;left:-9999px;"
+	    style="width:380px;height:1050px;position:fixed;top:-9999px;left:-9999px;"
 	  ></canvas>
   
 	  <!-- 添加用于生成资源的隐藏Canvas -->
 	  <canvas 
 	    canvas-id="borderCanvas"
-	    style="width:500px;height:1500px;position:fixed;top:-9999px;left:-9999px;"
+	    style="width:380px;height:1050px;position:fixed;top:-9999px;left:-9999px;"
 	  ></canvas>
   
 	  <canvas 
 	    canvas-id="patternCanvas"
-	    style="width:500px;height:1500px;position:fixed;top:-9999px;left:-9999px;"
+	    style="width:380px;height:1050px;position:fixed;top:-9999px;left:-9999px;"
 	  ></canvas>
   
 	  <canvas 
 	    canvas-id="bgCanvas"
-	    style="width:500px;height:1500px;position:fixed;top:-9999px;left:-9999px;"
+	    style="width:380px;height:1050px;position:fixed;top:-9999px;left:-9999px;"
 	  ></canvas>
   
 	</view>
@@ -293,8 +293,8 @@
 		const currentDecor = patternTypes[this.currentPattern];
 		const decorations = [];
 		
-		const containerWidth = 500; // 容器宽度
-		const containerHeight = 1500; // 容器高度
+		const containerWidth = 380; // 更新容器宽度
+		const containerHeight = 1050; // 容器高度
 		const borderWidth = 15; // 边框宽度，与CSS中的border-width相同
 		const decorSize = 26; // 装饰元素大小
 		
@@ -1094,8 +1094,8 @@
   }
   
   .grid-container-wrapper {
-	width: 500rpx;
-	height: 1500rpx;
+	width: 380rpx; /* 调整容器宽度与画布宽度保持一致 */
+	height: 1050rpx;
 	position: relative;
 	margin-bottom: 40rpx;
   
@@ -1131,7 +1131,7 @@
 	  z-index: 5; // 内容层级高于图案
 	  width: 100%;
 	  height: 100%;
-	  padding: 40rpx 40rpx 100rpx 40rpx;
+	  padding: 30rpx 30rpx 100rpx 30rpx; /* 调整内边距与生成图片保持一致 */
 	  box-sizing: border-box;
 	  display: flex;
 	  flex-direction: column;
@@ -1141,17 +1141,13 @@
   
   .grid-item {
 	width: 100%;
-	height: 500rpx; /* 适应新容器尺寸，保持适当比例 */
-
+	height: 220rpx; /* 调整照片高度与生成图片保持一致 */
 	border-radius: 8rpx;
 	overflow: hidden;
 	position: relative;
 	transition: transform 0.3s ease;
-	margin-bottom:20rpx; /* 增加照片间的间距 */
+	margin-bottom: 12rpx; /* 调整间距与生成图片保持一致 */
 
-
-
-  
 	&:hover {
 	  transform: scale(1.02);
 	}
@@ -1162,7 +1158,6 @@
 	  object-fit: cover;
 	  border: none;
 	  box-sizing: border-box;
-	 
 	}
   
 	.placeholder {
@@ -1175,8 +1170,6 @@
 	  background: #fafafa;
 	  border: 2rpx dashed #ddd;
 
-
-  
 	  .plus {
 		font-size: 60rpx;
 		color: #bdbdbd;
