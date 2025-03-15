@@ -132,15 +132,18 @@ export const generateGridPhoto = async(options, context) => {
 
             // 2. 绘制背景图片
             const bgPath = `/static/backgrounds/bg-${options.borderColor}.png`;
+            console.log('绘制背景图片路径:', bgPath);
             ctx.drawImage(bgPath, 0, 0, containerWidth, containerHeight);
 
             // 3. 绘制边框图片
             const borderPath = `/static/borders/border-${options.borderColor}.png`;
+            console.log('绘制边框图片路径:', borderPath);
             ctx.drawImage(borderPath, 0, 0, containerWidth, containerHeight);
 
             // 4. 绘制图案图片（如果有）
             if (options.patternType > 0) {
                 const patternPath = `/static/patterns/pattern-${options.patternType}.png`;
+                console.log('绘制图案图片路径:', patternPath);
                 // 仅使用透明度设置来模拟混合效果
                 ctx.setGlobalAlpha(0.75);
                 ctx.drawImage(patternPath, 0, 0, containerWidth, containerHeight);

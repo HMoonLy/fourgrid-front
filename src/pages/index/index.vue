@@ -60,7 +60,7 @@
 	  </view>
   
 	  <!-- 四格照片区域 - 使用图片代替CSS样式 -->
-	  <view class="grid-container-wrapper">
+	  <view class="grid-container-wrapper" :style="{ borderColor: borderColors[currentBorderColor].color }">
 		<!-- 底层背景图片 -->
 		<image 
 		  class="background-image"
@@ -437,22 +437,10 @@
 	methods: {
 	  // 图片加载错误处理
 	  handleImageError(type, index) {
-		const errorPath = `/static/${type}s/${type}-${index}.png`;
-		console.error(`${type}图片加载失败，索引: ${index}，路径: ${errorPath}`);
-		
-		// 显示UI错误提示
+		console.error(`${type}图片加载失败，索引: ${index}`);
 		uni.showToast({
 		  title: `${type}图片加载失败`,
-		  icon: 'none',
-		  duration: 2000
-		});
-		
-		// 尝试记录更详细的错误信息
-		uni.getImageInfo({
-		  src: errorPath,
-		  fail: (err) => {
-			console.error(`获取${type}图片详细信息失败:`, err);
-		  }
+		  icon: 'none'
 		});
 	  },
 	  
@@ -1098,6 +1086,11 @@
 	height: 1050rpx;
 	position: relative;
 	margin-bottom: 40rpx;
+    border: 15rpx solid; /* 添加边框 */
+    border-radius: 20rpx; /* 添加圆角 */
+    box-shadow: 0 8rpx 20rpx rgba(0, 0, 0, 0.1); /* 添加阴影效果 */
+    overflow: hidden; /* 确保内容不超出容器 */
+    background-color: #fff; /* 默认背景色 */
   
 	// 层叠图片样式
 	.background-image,
@@ -1108,7 +1101,7 @@
 	  left: 0;
 	  width: 100%;
 	  height: 100%;
-	  border-radius: 20rpx;
+	  border-radius: 8rpx;
 	}
   
 	.background-image {
@@ -1122,7 +1115,7 @@
 	.pattern-image {
 	  z-index: 3; // 顶层
 	  mix-blend-mode: multiply; // 添加混合模式，让白色部分变为透明
-	  opacity: 0.85; // 稍微降低不透明度，增强混合效果
+	  opacity: 0.75; // 调整不透明度，与image-exporter.js保持一致
 	}
   
 	// 内容区域，包含照片和时间戳
