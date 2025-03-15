@@ -204,8 +204,7 @@ export default {
   justify-content: center;
   
   .preview-image {
-    width: 380rpx;
-    max-height: 1050rpx;
+    width: 100%;
     border-radius: 12rpx;
     box-shadow: 0 4rpx 20rpx rgba(0, 0, 0, 0.1);
   }

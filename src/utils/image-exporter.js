@@ -127,23 +127,22 @@ export const generateGridPhoto = async(options, context) => {
             const containerWidth = 380; // 从500减少到380
             const containerHeight = 1050; // 保持高度不变
 
-            // 首先清空画布
+            // 首先清空画布并填充白色背景（确保透明部分显示为白色）
             ctx.clearRect(0, 0, containerWidth, containerHeight);
+            ctx.setFillStyle('#FFFFFF');
+            ctx.fillRect(0, 0, containerWidth, containerHeight);
 
-            // 2. 绘制背景图片
+            // 2. 绘制背景图片 - 确保背景色正确应用
             const bgPath = `/static/backgrounds/bg-${options.borderColor}.png`;
-            console.log('绘制背景图片路径:', bgPath);
             ctx.drawImage(bgPath, 0, 0, containerWidth, containerHeight);
 
             // 3. 绘制边框图片
             const borderPath = `/static/borders/border-${options.borderColor}.png`;
-            console.log('绘制边框图片路径:', borderPath);
             ctx.drawImage(borderPath, 0, 0, containerWidth, containerHeight);
 
             // 4. 绘制图案图片（如果有）
             if (options.patternType > 0) {
                 const patternPath = `/static/patterns/pattern-${options.patternType}.png`;
-                console.log('绘制图案图片路径:', patternPath);
                 // 仅使用透明度设置来模拟混合效果
                 ctx.setGlobalAlpha(0.75);
                 ctx.drawImage(patternPath, 0, 0, containerWidth, containerHeight);

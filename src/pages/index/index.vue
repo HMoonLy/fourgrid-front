@@ -60,7 +60,7 @@
 	  </view>
   
 	  <!-- 四格照片区域 - 使用图片代替CSS样式 -->
-	  <view class="grid-container-wrapper" :style="{ borderColor: borderColors[currentBorderColor].color }">
+	  <view class="grid-container-wrapper">
 		<!-- 底层背景图片 -->
 		<image 
 		  class="background-image"
@@ -301,8 +301,8 @@
 		// 计算边框上的位置
 		// 顶部边框中心线
 		const topBorderY = borderWidth / 2;
-		// 底部边框中心线
-		const bottomBorderY = containerHeight - borderWidth / 2;
+		// 底部边框中心线 - 调整底部边框位置以确保装饰不会超出
+		const bottomBorderY = containerHeight - borderWidth / 2 - 60; // 为时间戳预留更多空间
 		// 左侧边框中心线
 		const leftBorderX = borderWidth / 2;
 		// 右侧边框中心线
@@ -312,11 +312,11 @@
 		const leftX = 0; // 从容器最左侧开始
 		const rightX = containerWidth; // 到容器最右侧结束
 		const topY = 120; // 从容器最顶部开始
-		const bottomY = containerHeight - 60; // 为时间戳预留空间
+		const bottomY = containerHeight - 100; // 为时间戳预留更多空间
 
 		// 仅在边框上分布装饰元素
 		const topBottomCount = 8; // 顶部和底部每边的装饰元素数量
-		const leftRightCount = 22; // 左侧和右侧每边的装饰元素数量
+		const leftRightCount = 20; // 减少左侧和右侧的装饰元素数量，避免过于拥挤
 		
 		// 计算间距
 		const topSpacing = (rightX - leftX) / (topBottomCount - 1);
@@ -402,7 +402,7 @@
 			rotate: 0,
 			size: decorSize
 		});
-		
+
 		return decorations;
 	  }
 	},
@@ -437,10 +437,22 @@
 	methods: {
 	  // 图片加载错误处理
 	  handleImageError(type, index) {
-		console.error(`${type}图片加载失败，索引: ${index}`);
+		const errorPath = `/static/${type}s/${type}-${index}.png`;
+		console.error(`${type}图片加载失败，索引: ${index}，路径: ${errorPath}`);
+		
+		// 显示UI错误提示
 		uni.showToast({
 		  title: `${type}图片加载失败`,
-		  icon: 'none'
+		  icon: 'none',
+		  duration: 2000
+		});
+		
+		// 尝试记录更详细的错误信息
+		uni.getImageInfo({
+		  src: errorPath,
+		  fail: (err) => {
+			console.error(`获取${type}图片详细信息失败:`, err);
+		  }
 		});
 	  },
 	  
@@ -1082,15 +1094,10 @@
   }
   
   .grid-container-wrapper {
-	width: 380rpx; /* 调整容器宽度与画布宽度保持一致 */
-	height: 1050rpx;
+	width: 500rpx; /* 调整容器宽度与画布宽度保持一致 */
+	height: 1500rpx;
 	position: relative;
 	margin-bottom: 40rpx;
-    border: 15rpx solid; /* 添加边框 */
-    border-radius: 20rpx; /* 添加圆角 */
-    box-shadow: 0 8rpx 20rpx rgba(0, 0, 0, 0.1); /* 添加阴影效果 */
-    overflow: hidden; /* 确保内容不超出容器 */
-    background-color: #fff; /* 默认背景色 */
   
 	// 层叠图片样式
 	.background-image,
@@ -1101,7 +1108,7 @@
 	  left: 0;
 	  width: 100%;
 	  height: 100%;
-	  border-radius: 8rpx;
+	  border-radius: 20rpx;
 	}
   
 	.background-image {
@@ -1115,7 +1122,7 @@
 	.pattern-image {
 	  z-index: 3; // 顶层
 	  mix-blend-mode: multiply; // 添加混合模式，让白色部分变为透明
-	  opacity: 0.75; // 调整不透明度，与image-exporter.js保持一致
+	  opacity: 0.85; // 稍微降低不透明度，增强混合效果
 	}
   
 	// 内容区域，包含照片和时间戳
@@ -1124,7 +1131,7 @@
 	  z-index: 5; // 内容层级高于图案
 	  width: 100%;
 	  height: 100%;
-	  padding: 30rpx 30rpx 100rpx 30rpx; /* 调整内边距与生成图片保持一致 */
+	  padding: 40rpx 40rpx 100rpx 40rpx;
 	  box-sizing: border-box;
 	  display: flex;
 	  flex-direction: column;
@@ -1134,13 +1141,17 @@
   
   .grid-item {
 	width: 100%;
-	height: 220rpx; /* 调整照片高度与生成图片保持一致 */
+	height: 500rpx; /* 适应新容器尺寸，保持适当比例 */
+
 	border-radius: 8rpx;
 	overflow: hidden;
 	position: relative;
 	transition: transform 0.3s ease;
-	margin-bottom: 12rpx; /* 调整间距与生成图片保持一致 */
+	margin-bottom:20rpx; /* 增加照片间的间距 */
 
+
+
+  
 	&:hover {
 	  transform: scale(1.02);
 	}
@@ -1151,6 +1162,7 @@
 	  object-fit: cover;
 	  border: none;
 	  box-sizing: border-box;
+	 
 	}
   
 	.placeholder {
@@ -1163,6 +1175,8 @@
 	  background: #fafafa;
 	  border: 2rpx dashed #ddd;
 
+
+  
 	  .plus {
 		font-size: 60rpx;
 		color: #bdbdbd;
@@ -1521,21 +1535,15 @@
   
   // 时间戳样式
   .timestamp {
+    font-size: 24rpx;
+    color: #666;
+    text-align: center;
+    margin-top: 30rpx;
     position: absolute;
-    bottom: 25rpx;
+    bottom: 30rpx;
     left: 0;
     right: 0;
-    text-align: center;
-    font-size: 22rpx;
-    color: #666;
-    font-family: 'Courier New', monospace;
-    letter-spacing: 1rpx;
-    white-space: nowrap;
-    padding: 8rpx 0;
-    z-index: 6;
-    margin: 0 auto;
-    width: 80%;
-    border-radius: 15rpx;
+    width: 100%;
   }
   </style>
   
