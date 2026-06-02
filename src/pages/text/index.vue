@@ -75,96 +75,119 @@
 </template>
 
 <script>
-import { ref, computed, onMounted } from 'vue';
-
 export default {
-  setup() {
-    const currentImage = ref('');
-    const activeTexts = ref([]);
-    const showEditor = ref(false);
-    const editingText = ref({
-      content: '',
-      color: '#ffffff',
-      size: 24,
-      x: 150,
-      y: 150
-    });
-    const editingIndex = ref(-1);
-
-    // 颜色选项
-    const colors = [
-      '#ffffff',
-      '#000000',
-      '#ff0000',
-      '#00ff00',
-      '#0000ff',
-      '#ffff00',
-      '#ff00ff',
-      '#00ffff'
-    ];
-
-    // 获取文字样式
-    const getTextStyle = (text) => {
-      return {
-        transform: `translate(${text.x}px, ${text.y}px)`,
-        fontSize: `${text.size}rpx`
-      };
+  data() {
+    return {
+      currentImage: '',
+      activeTexts: [],
+      showEditor: false,
+      editingText: this.createDefaultText(),
+      editingIndex: -1,
+      colors: [
+        '#ffffff',
+        '#000000',
+        '#ff0000',
+        '#00ff00',
+        '#0000ff',
+        '#ffff00',
+        '#ff00ff',
+        '#00ffff'
+      ]
     };
+  },
 
-    // 处理添加文字
-    const handleAddText = () => {
-      editingIndex.value = -1;
-      editingText.value = {
+  onLoad(options = {}) {
+    if (options.image) {
+      this.currentImage = decodeURIComponent(options.image);
+    }
+
+    if (options.texts) {
+      try {
+        const texts = JSON.parse(decodeURIComponent(options.texts));
+        this.activeTexts = texts.map(text => this.normalizeText(text));
+      } catch (error) {
+        console.error('解析文字数据失败:', error);
+      }
+    }
+  },
+
+  methods: {
+    createDefaultText() {
+      return {
         content: '',
         color: '#ffffff',
         size: 24,
         x: 150,
-        y: 150
+        y: 150,
+        scale: 1,
+        rotate: 0
       };
-      showEditor.value = true;
-    };
+    },
+
+    normalizeText(text) {
+      return {
+        ...this.createDefaultText(),
+        ...text
+      };
+    },
+
+    // 获取文字样式
+    getTextStyle(text) {
+      return {
+        transform: `translate(${text.x}px, ${text.y}px)`,
+        fontSize: `${text.size}rpx`
+      };
+    },
+
+    // 处理添加文字
+    handleAddText() {
+      this.editingIndex = -1;
+      this.editingText = this.createDefaultText();
+      this.showEditor = true;
+    },
 
     // 处理文字点击
-    const handleTextTap = (index) => {
-      editingIndex.value = index;
-      editingText.value = { ...activeTexts.value[index] };
-      showEditor.value = true;
-    };
+    handleTextTap(index) {
+      this.editingIndex = index;
+      this.editingText = this.normalizeText(this.activeTexts[index]);
+      this.showEditor = true;
+    },
 
     // 处理文字确认
-    const handleTextConfirm = () => {
-      if (!editingText.value.content) return;
+    handleTextConfirm() {
+      if (!this.editingText.content) return;
 
-      if (editingIndex.value === -1) {
-        activeTexts.value.push({ ...editingText.value });
+      const text = this.normalizeText(this.editingText);
+      if (this.editingIndex === -1) {
+        this.activeTexts.push(text);
       } else {
-        activeTexts.value[editingIndex.value] = { ...editingText.value };
+        this.$set(this.activeTexts, this.editingIndex, text);
       }
 
-      showEditor.value = false;
-    };
+      this.showEditor = false;
+    },
 
     // 处理颜色选择
-    const handleColorSelect = (color) => {
-      editingText.value.color = color;
-    };
+    handleColorSelect(color) {
+      this.editingText.color = color;
+    },
 
     // 处理字号变化
-    const handleSizeChange = (e) => {
-      editingText.value.size = e.detail.value;
-    };
+    handleSizeChange(e) {
+      this.editingText.size = e.detail.value;
+    },
 
     // 处理文字触摸开始
-    const handleTextTouchStart = (index, event) => {
+    handleTextTouchStart(index, event) {
       const touch = event.touches[0];
-      activeTexts.value[index].startX = touch.clientX;
-      activeTexts.value[index].startY = touch.clientY;
-    };
+      this.$set(this.activeTexts[index], 'startX', touch.clientX);
+      this.$set(this.activeTexts[index], 'startY', touch.clientY);
+    },
 
     // 处理文字移动
-    const handleTextTouchMove = (index, event) => {
+    handleTextTouchMove(index, event) {
       const touch = event.touches[0];
-      const text = activeTexts.value[index];
+      const text = this.activeTexts[index];
       const deltaX = touch.clientX - text.startX;
       const deltaY = touch.clientY - text.startY;
       
@@ -172,70 +195,32 @@ export default {
       text.y += deltaY;
       text.startX = touch.clientX;
       text.startY = touch.clientY;
-    };
+    },
 
     // 处理文字触摸结束
-    const handleTextTouchEnd = (index) => {
-      const text = activeTexts.value[index];
+    handleTextTouchEnd(index) {
+      const text = this.activeTexts[index];
       delete text.startX;
       delete text.startY;
-    };
+    },
 
     // 处理文字删除
-    const handleTextDelete = (index) => {
-      activeTexts.value.splice(index, 1);
-    };
+    handleTextDelete(index) {
+      this.activeTexts.splice(index, 1);
+    },
 
     // 确认选择
-    const handleConfirm = () => {
+    handleConfirm() {
       const pages = getCurrentPages();
       const prevPage = pages[pages.length - 2];
       
       // 更新上一页的文字
-      if (prevPage) {
-        prevPage.$vm.updateTexts(activeTexts.value);
+      if (prevPage && prevPage.$vm && typeof prevPage.$vm.updateTexts === 'function') {
+        prevPage.$vm.updateTexts(this.activeTexts);
       }
       
       uni.navigateBack();
-    };
-
-    onMounted(() => {
-      // 获取上一页传递的图片和文字
-      const pages = getCurrentPages();
-      const currentPage = pages[pages.length - 1];
-      const { image, texts } = currentPage.$page.options;
-      
-      if (image) {
-        currentImage.value = image;
-      }
-      
-      if (texts) {
-        try {
-          activeTexts.value = JSON.parse(texts);
-        } catch (error) {
-          console.error('解析文字数据失败:', error);
-        }
-      }
-    });
-
-    return {
-      currentImage,
-      activeTexts,
-      showEditor,
-      editingText,
-      colors,
-      getTextStyle,
-      handleAddText,
-      handleTextTap,
-      handleTextConfirm,
-      handleColorSelect,
-      handleSizeChange,
-      handleTextTouchStart,
-      handleTextTouchMove,
-      handleTextTouchEnd,
-      handleTextDelete,
-      handleConfirm
-    };
+    }
   }
 };
 </script>
@@ -346,4 +331,4 @@ export default {
     }
   }
 }
-</style> 
+</style>

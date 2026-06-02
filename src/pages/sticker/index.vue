@@ -77,74 +77,94 @@
 </template>
 
 <script>
-import { ref, computed, onMounted } from 'vue';
 import { stickerApi } from '@/utils/api';
 
 export default {
-  setup() {
-    const stickers = ref([]);
-    const categories = ref([]);
-    const currentCategory = ref('');
-    const currentImage = ref('');
-    const activeStickers = ref([]);
+  data() {
+    return {
+      stickers: [],
+      categories: [],
+      currentCategory: '',
+      currentImage: '',
+      activeStickers: []
+    };
+  },
 
-    // 根据分类筛选贴纸
-    const filteredStickers = computed(() => {
-      if (!currentCategory.value) return stickers.value;
-      return stickers.value.filter(s => s.category === currentCategory.value);
-    });
+  computed: {
+    filteredStickers() {
+      if (!this.currentCategory) return this.stickers;
+      return this.stickers.filter(s => s.category === this.currentCategory);
+    }
+  },
 
+  onLoad(options = {}) {
+    if (options.image) {
+      this.currentImage = decodeURIComponent(options.image);
+    }
+
+    if (options.stickers) {
+      try {
+        this.activeStickers = JSON.parse(decodeURIComponent(options.stickers));
+      } catch (error) {
+        console.error('解析贴纸数据失败:', error);
+      }
+    }
+
+    this.loadStickersAndCategories();
+  },
+
+  methods: {
     // 加载贴纸和分类
-    const loadStickersAndCategories = async () => {
+    async loadStickersAndCategories() {
       try {
         const [stickerList, categoryList] = await Promise.all([
           stickerApi.getAllStickers(),
           stickerApi.getAllCategories()
         ]);
-        stickers.value = stickerList;
-        categories.value = categoryList;
-        if (categoryList.length > 0) {
-          currentCategory.value = categoryList[0];
+        this.stickers = stickerList || [];
+        this.categories = categoryList || [];
+        if (this.categories.length > 0) {
+          this.currentCategory = this.categories[0];
         }
       } catch (error) {
         console.error('加载贴纸失败:', error);
       }
-    };
+    },
 
     // 处理分类选择
-    const handleCategorySelect = (category) => {
-      currentCategory.value = category;
-    };
+    handleCategorySelect(category) {
+      this.currentCategory = category;
+    },
 
     // 处理贴纸选择
-    const handleStickerSelect = (sticker) => {
-      activeStickers.value.push({
+    handleStickerSelect(sticker) {
+      this.activeStickers.push({
         ...sticker,
         x: 150,
         y: 150,
         scale: 1,
         rotate: 0
       });
-    };
+    },
 
     // 获取贴纸样式
-    const getStickerStyle = (sticker) => {
+    getStickerStyle(sticker) {
       return {
         transform: `translate(${sticker.x}px, ${sticker.y}px) scale(${sticker.scale}) rotate(${sticker.rotate}deg)`
       };
-    };
+    },
 
     // 处理贴纸触摸开始
-    const handleStickerTouchStart = (index, event) => {
+    handleStickerTouchStart(index, event) {
       const touch = event.touches[0];
-      activeStickers.value[index].startX = touch.clientX;
-      activeStickers.value[index].startY = touch.clientY;
-    };
+      this.$set(this.activeStickers[index], 'startX', touch.clientX);
+      this.$set(this.activeStickers[index], 'startY', touch.clientY);
+    },
 
     // 处理贴纸移动
-    const handleStickerTouchMove = (index, event) => {
+    handleStickerTouchMove(index, event) {
       const touch = event.touches[0];
-      const sticker = activeStickers.value[index];
+      const sticker = this.activeStickers[index];
       const deltaX = touch.clientX - sticker.startX;
       const deltaY = touch.clientY - sticker.startY;
       
@@ -152,69 +172,32 @@ export default {
       sticker.y += deltaY;
       sticker.startX = touch.clientX;
       sticker.startY = touch.clientY;
-    };
+    },
 
     // 处理贴纸触摸结束
-    const handleStickerTouchEnd = (index) => {
-      const sticker = activeStickers.value[index];
+    handleStickerTouchEnd(index) {
+      const sticker = this.activeStickers[index];
       delete sticker.startX;
       delete sticker.startY;
-    };
+    },
 
     // 处理贴纸删除
-    const handleStickerDelete = (index) => {
-      activeStickers.value.splice(index, 1);
-    };
+    handleStickerDelete(index) {
+      this.activeStickers.splice(index, 1);
+    },
 
     // 确认选择
-    const handleConfirm = () => {
+    handleConfirm() {
       const pages = getCurrentPages();
       const prevPage = pages[pages.length - 2];
       
       // 更新上一页的贴纸
-      if (prevPage) {
-        prevPage.$vm.updateStickers(activeStickers.value);
+      if (prevPage && prevPage.$vm && typeof prevPage.$vm.updateStickers === 'function') {
+        prevPage.$vm.updateStickers(this.activeStickers);
       }
       
       uni.navigateBack();
-    };
-
-    onMounted(() => {
-      // 获取上一页传递的图片和贴纸
-      const pages = getCurrentPages();
-      const currentPage = pages[pages.length - 1];
-      const { image, stickers: existingStickers } = currentPage.$page.options;
-      
-      if (image) {
-        currentImage.value = image;
-      }
-      
-      if (existingStickers) {
-        try {
-          activeStickers.value = JSON.parse(existingStickers);
-        } catch (error) {
-          console.error('解析贴纸数据失败:', error);
-        }
-      }
-
-      loadStickersAndCategories();
-    });
-
-    return {
-      categories,
-      currentCategory,
-      currentImage,
-      activeStickers,
-      filteredStickers,
-      handleCategorySelect,
-      handleStickerSelect,
-      getStickerStyle,
-      handleStickerTouchStart,
-      handleStickerTouchMove,
-      handleStickerTouchEnd,
-      handleStickerDelete,
-      handleConfirm
-    };
+    }
   }
 };
 </script>
@@ -343,4 +326,4 @@ export default {
   border-radius: 44rpx;
   margin: 40rpx auto;
 }
-</style> 
+</style>

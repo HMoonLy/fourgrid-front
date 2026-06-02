@@ -1,12 +1,5 @@
 <template>
   <view class="container">
-    <!-- 顶部操作栏 -->
-    <view class="header">
-      <text class="back" @tap="handleBack">返回</text>
-      <text class="title">选择滤镜</text>
-      <text class="save" @tap="handleSave">确定</text>
-    </view>
-
     <!-- 预览区域 -->
     <view class="preview">
       <image 
@@ -18,90 +11,94 @@
     </view>
 
     <!-- 滤镜列表 -->
-    <scroll-view class="filter-list" scroll-x>
-      <view 
-        v-for="(filter, index) in filters" 
-        :key="index"
-        class="filter-item"
-        :class="{ active: currentFilterIndex === index }"
-        @tap="handleSelectFilter(index)"
-      >
-        <image 
-          :src="currentPhoto" 
-          :style="filterStyles[index]"
-          mode="aspectFill" 
-          class="filter-preview"
-        />
-        <text class="filter-name">{{ filter.name }}</text>
+    <scroll-view class="filter-list" scroll-x show-scrollbar="false">
+      <view class="filter-row">
+        <view
+          v-for="(filter, index) in filters"
+          :key="index"
+          class="filter-item"
+          :class="{ active: currentFilterIndex === index }"
+          @tap="handleSelectFilter(index)"
+        >
+          <image
+            :src="currentPhoto"
+            :style="filterStyles[index]"
+            mode="aspectFill"
+            class="filter-preview"
+          />
+          <text class="filter-name">{{ filter.name }}</text>
+        </view>
       </view>
     </scroll-view>
+
+    <view class="action-bar">
+      <button class="confirm-btn" @tap="handleSave">确定</button>
+    </view>
   </view>
 </template>
 
 <script>
+import { PHOTO_FILTERS, getPhotoFilterStyle, normalizePhotoFilterIndex } from '@/utils/photo-filters';
+
 export default {
   data() {
     return {
       currentPhoto: '',
       currentFilterIndex: 0,
       photoIndex: 0,
-      filters: [
-        { name: '原图', style: '' },
-        { name: '暖阳', style: 'sepia(0.5) brightness(1.1) saturate(1.2)' },
-        { name: '黑白', style: 'grayscale(1)' },
-        { name: '复古', style: 'sepia(0.8)' },
-        { name: '清新', style: 'brightness(1.1) contrast(1.1) saturate(1.1)' },
-        { name: '淡雅', style: 'brightness(1.1) sepia(0.3) saturate(1.3)' },
-        { name: '粉嫩', style: 'brightness(1.1) saturate(1.1) hue-rotate(330deg)' },
-        { name: '冷色', style: 'brightness(1.2) contrast(0.85) saturate(0.75)' },
-        { name: '胶片', style: 'contrast(1.1) brightness(0.85) sepia(0.2)' },
-        { name: '日系', style: 'brightness(1.2) contrast(0.9) saturate(1.2)' }
-      ]
+      filters: PHOTO_FILTERS
     };
   },
 
   computed: {
     // 预览图的滤镜样式
     previewStyle() {
-      return {
-        filter: this.filters[this.currentFilterIndex].style
-      };
+      return this.formatFilterStyle(this.currentFilterIndex);
     },
     // 所有滤镜的样式数组
     filterStyles() {
-      return this.filters.map(filter => ({
-        filter: filter.style
-      }));
+      return this.filters.map((_, index) => this.formatFilterStyle(index));
     }
   },
 
   methods: {
+    formatFilterStyle(index) {
+      return getPhotoFilterStyle(index);
+    },
+
     handleBack() {
       uni.navigateBack();
     },
 
     handleSelectFilter(index) {
-      this.currentFilterIndex = index;
+      this.currentFilterIndex = normalizePhotoFilterIndex(index);
     },
 
     handleSave() {
       try {
-        // 获取当前的滤镜设置数组
-        let filterSettings = uni.getStorageSync('photoFilters') || [0, 0, 0, 0];
-        // 更新当前照片的滤镜设置
+        const storedFilters = uni.getStorageSync('photoFilters');
+        const filterSettings = [0, 0, 0, 0].map((_, index) => {
+          return normalizePhotoFilterIndex(Array.isArray(storedFilters) ? storedFilters[index] : 0);
+        });
+
         filterSettings[this.photoIndex] = this.currentFilterIndex;
-        // 保存更新后的设置
         uni.setStorageSync('photoFilters', filterSettings);
-        
+
+        const pages = getCurrentPages();
+        const prevPage = pages[pages.length - 2];
+        if (prevPage && prevPage.$vm && typeof prevPage.$vm.updatePhotoFilter === 'function') {
+          prevPage.$vm.updatePhotoFilter(this.photoIndex, this.currentFilterIndex);
+        }
+
         uni.showToast({
           title: '已保存',
           icon: 'success',
-          duration: 1500
+          duration: 600
         });
 
         setTimeout(() => {
           uni.navigateBack();
-        }, 1500);
+        }, 600);
       } catch (error) {
         console.error('保存滤镜设置失败:', error);
         uni.showToast({
@@ -114,18 +111,24 @@ export default {
 
   onLoad(options) {
     // 获取传入的照片索引
-    this.photoIndex = Number(options.index || 0);
-    
+    const nextIndex = Number(options.index || 0);
+    this.photoIndex = Number.isInteger(nextIndex) && nextIndex >= 0 && nextIndex < 4 ? nextIndex : 0;
+
     // 获取照片数组
     const photos = uni.getStorageSync('gridPhotos');
     if (photos && photos[this.photoIndex]) {
       this.currentPhoto = photos[this.photoIndex];
+    } else {
+      uni.showToast({
+        title: '照片不存在',
+        icon: 'none'
+      });
     }
 
     // 获取当前的滤镜设置
     const filterSettings = uni.getStorageSync('photoFilters');
     if (filterSettings && filterSettings[this.photoIndex] !== undefined) {
-      this.currentFilterIndex = filterSettings[this.photoIndex];
+      this.currentFilterIndex = normalizePhotoFilterIndex(filterSettings[this.photoIndex]);
     }
   }
 };
@@ -133,30 +136,11 @@ export default {
 
 <style lang="scss">
 .container {
+  height: 100vh;
   min-height: 100vh;
   background: #000;
   display: flex;
   flex-direction: column;
-}
-
-.header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 20rpx 40rpx;
-  background: rgba(0,0,0,0.8);
-
-  .back, .save {
-    font-size: 28rpx;
-    color: #fff;
-    padding: 10rpx;
-  }
-
-  .title {
-    font-size: 32rpx;
-    color: #fff;
-    font-weight: 500;
-  }
 }
 
 .preview {
@@ -165,25 +149,36 @@ export default {
   justify-content: center;
   align-items: center;
   padding: 40rpx;
-  
+
   .preview-image {
     width: 100%;
     height: 750rpx;
-    border-radius: 20rpx;
   }
 }
 
 .filter-list {
-  height: 240rpx;
+  flex-shrink: 0;
+  height: 214rpx;
   white-space: nowrap;
-  padding: 20rpx;
   background: rgba(0,0,0,0.8);
+  box-sizing: border-box;
+
+  .filter-row {
+    height: 100%;
+    display: flex;
+    align-items: flex-start;
+    padding: 20rpx 24rpx 26rpx;
+    box-sizing: border-box;
+  }
 
   .filter-item {
-    display: inline-block;
-    width: 160rpx;
-    margin-right: 20rpx;
-    text-align: center;
+    flex: 0 0 152rpx;
+    height: 186rpx;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    margin-right: 18rpx;
+    box-sizing: border-box;
 
     &.active {
       .filter-preview {
@@ -195,17 +190,44 @@ export default {
     }
 
     .filter-preview {
-      width: 160rpx;
-      height: 160rpx;
-      border-radius: 12rpx;
-      margin-bottom: 10rpx;
+      width: 144rpx;
+      height: 144rpx;
+      border-radius: 8rpx;
       border: 4rpx solid transparent;
+      box-sizing: border-box;
     }
 
     .filter-name {
-      font-size: 24rpx;
+      width: 100%;
+      height: 34rpx;
+      line-height: 34rpx;
+      margin-top: 8rpx;
+      display: block;
+      text-align: center;
+      font-size: 22rpx;
       color: rgba(255,255,255,0.8);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
   }
 }
-</style> 
+
+.action-bar {
+  flex-shrink: 0;
+  padding: 18rpx 32rpx calc(18rpx + env(safe-area-inset-bottom));
+  background: rgba(0,0,0,0.92);
+  box-sizing: border-box;
+
+  .confirm-btn {
+    width: 100%;
+    height: 84rpx;
+    line-height: 84rpx;
+    border-radius: 42rpx;
+    background: #ffffff;
+    color: #111111;
+    font-size: 30rpx;
+    font-weight: 600;
+  }
+}
+</style>

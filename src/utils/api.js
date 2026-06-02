@@ -43,26 +43,17 @@ export const uploadApi = {
 export const filterApi = {
     // 获取滤镜详情
     getFilterDetail(filterId) {
-        return request({
-            url: `/api/filter/${filterId}`,
-            method: 'GET'
-        });
+        return request.get(`/api/filter/${filterId}`);
     },
 
     // 获取所有滤镜
     getAllFilters() {
-        return request({
-            url: '/api/filter',
-            method: 'GET'
-        });
+        return request.get('/api/filter');
     },
 
     // 获取免费滤镜
     getFreeFilters() {
-        return request({
-            url: '/api/filter/free',
-            method: 'GET'
-        });
+        return request.get('/api/filter/free');
     }
 };
 
@@ -70,42 +61,27 @@ export const filterApi = {
 export const stickerApi = {
     // 获取贴纸详情
     getStickerDetail(stickerId) {
-        return request({
-            url: `/api/sticker/${stickerId}`,
-            method: 'GET'
-        });
+        return request.get(`/api/sticker/${stickerId}`);
     },
 
     // 获取所有贴纸
     getAllStickers() {
-        return request({
-            url: '/api/sticker',
-            method: 'GET'
-        });
+        return request.get('/api/sticker');
     },
 
     // 按分类获取贴纸
     getStickersByCategory(category) {
-        return request({
-            url: `/api/sticker/category/${category}`,
-            method: 'GET'
-        });
+        return request.get(`/api/sticker/category/${category}`);
     },
 
     // 获取免费贴纸
     getFreeStickers() {
-        return request({
-            url: '/api/sticker/free',
-            method: 'GET'
-        });
+        return request.get('/api/sticker/free');
     },
 
     // 获取所有贴纸分类
     getAllCategories() {
-        return request({
-            url: '/api/sticker/categories',
-            method: 'GET'
-        });
+        return request.get('/api/sticker/categories');
     }
 };
 

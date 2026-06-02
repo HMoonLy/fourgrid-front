@@ -32,41 +32,16 @@
 		{
 			"path": "pages/filter/index",
 			"style": {
-				"navigationStyle": "custom",
+				"navigationBarTitleText": "选择滤镜",
+				"navigationBarBackgroundColor": "#000000",
 				"navigationBarTextStyle": "white",
 				"backgroundColor": "#000000"
-			}
-		},
-		{
-			"path": "pages/sticker/index",
-			"style": {
-				"navigationBarTitleText": "贴纸"
-			}
-		},
-		{
-			"path": "pages/text/index",
-			"style": {
-				"navigationBarTitleText": "文字"
-			}
-		},
-		{
-			"path": "pages/layout/index",
-			"style": {
-				"navigationBarTitleText": "布局"
 			}
 		},
 		{
 			"path": "pages/profile/settings",
 			"style": {
 				"navigationBarTitleText": "个人资料"
-			}
-		},
-		{
-			"path": "pages/admin/resource-generator",
-			"style": {
-				"navigationBarTitleText": "资源生成器",
-				"navigationBarBackgroundColor": "#f8f8f8",
-				"navigationBarTextStyle": "black"
 			}
 		}
 	],

@@ -1,4 +1,5 @@
 // 图片导出相关工具函数
+import { getPhotoFilterAdjustments, normalizePhotoFilterIndex } from './photo-filters';
 
 /**
  * 将Canvas导出为临时文件路径
@@ -103,14 +104,363 @@ export const showAuthModal = () => {
     });
 };
 
+const toNumber = (value, fallback) => {
+    const number = Number(value);
+    return isFinite(number) ? number : fallback;
+};
+
+const clampColor = (value) => Math.max(0, Math.min(255, Math.round(value)));
+
+const applyBrightness = (color, amount = 1) => color * amount;
+
+const applyContrast = (color, amount = 1) => ((color - 128) * amount) + 128;
+
+const applySaturation = (pixel, amount = 1) => {
+    const gray = (pixel.r * 0.299) + (pixel.g * 0.587) + (pixel.b * 0.114);
+    return {
+        r: gray + ((pixel.r - gray) * amount),
+        g: gray + ((pixel.g - gray) * amount),
+        b: gray + ((pixel.b - gray) * amount)
+    };
+};
+
+const applySepia = (pixel, amount = 1) => {
+    const sepia = {
+        r: (pixel.r * 0.393) + (pixel.g * 0.769) + (pixel.b * 0.189),
+        g: (pixel.r * 0.349) + (pixel.g * 0.686) + (pixel.b * 0.168),
+        b: (pixel.r * 0.272) + (pixel.g * 0.534) + (pixel.b * 0.131)
+    };
+
+    return {
+        r: pixel.r + ((sepia.r - pixel.r) * amount),
+        g: pixel.g + ((sepia.g - pixel.g) * amount),
+        b: pixel.b + ((sepia.b - pixel.b) * amount)
+    };
+};
+
+const applyGrayscale = (pixel, amount = 1) => {
+    const gray = (pixel.r * 0.299) + (pixel.g * 0.587) + (pixel.b * 0.114);
+    return {
+        r: pixel.r + ((gray - pixel.r) * amount),
+        g: pixel.g + ((gray - pixel.g) * amount),
+        b: pixel.b + ((gray - pixel.b) * amount)
+    };
+};
+
+const applyHueRotate = (pixel, degrees = 0) => {
+    const radians = (degrees * Math.PI) / 180;
+    const cos = Math.cos(radians);
+    const sin = Math.sin(radians);
+
+    return {
+        r: pixel.r * (0.213 + (0.787 * cos) - (0.213 * sin)) +
+            pixel.g * (0.715 - (0.715 * cos) - (0.715 * sin)) +
+            pixel.b * (0.072 - (0.072 * cos) + (0.928 * sin)),
+        g: pixel.r * (0.213 - (0.213 * cos) + (0.143 * sin)) +
+            pixel.g * (0.715 + (0.285 * cos) + (0.140 * sin)) +
+            pixel.b * (0.072 - (0.072 * cos) - (0.283 * sin)),
+        b: pixel.r * (0.213 - (0.213 * cos) - (0.787 * sin)) +
+            pixel.g * (0.715 - (0.715 * cos) + (0.715 * sin)) +
+            pixel.b * (0.072 + (0.928 * cos) + (0.072 * sin))
+    };
+};
+
+const applyPixelAdjustments = (pixel, adjustments) => {
+    let next = { ...pixel };
+
+    if (adjustments.grayscale) {
+        next = applyGrayscale(next, adjustments.grayscale);
+    }
+    if (adjustments.sepia) {
+        next = applySepia(next, adjustments.sepia);
+    }
+    if (adjustments.saturate) {
+        next = applySaturation(next, adjustments.saturate);
+    }
+    if (adjustments.hueRotate) {
+        next = applyHueRotate(next, adjustments.hueRotate);
+    }
+    if (adjustments.brightness) {
+        next.r = applyBrightness(next.r, adjustments.brightness);
+        next.g = applyBrightness(next.g, adjustments.brightness);
+        next.b = applyBrightness(next.b, adjustments.brightness);
+    }
+    if (adjustments.contrast) {
+        next.r = applyContrast(next.r, adjustments.contrast);
+        next.g = applyContrast(next.g, adjustments.contrast);
+        next.b = applyContrast(next.b, adjustments.contrast);
+    }
+
+    return {
+        r: clampColor(next.r),
+        g: clampColor(next.g),
+        b: clampColor(next.b)
+    };
+};
+
+const waitForCanvasDraw = (ctx, context, reserve = true) => {
+    return new Promise((resolve) => {
+        ctx.draw(reserve, () => {
+            setTimeout(resolve, 60);
+        }, context);
+    });
+};
+
+const normalizeCanvasRegion = (x, y, width, height) => {
+    return {
+        x: Math.max(0, Math.round(x)),
+        y: Math.max(0, Math.round(y)),
+        width: Math.max(1, Math.round(width)),
+        height: Math.max(1, Math.round(height))
+    };
+};
+
+const getCanvasImageData = (canvasId, region, context) => {
+    return new Promise((resolve, reject) => {
+        uni.canvasGetImageData({
+            canvasId,
+            x: region.x,
+            y: region.y,
+            width: region.width,
+            height: region.height,
+            success: resolve,
+            fail: reject
+        }, context);
+    });
+};
+
+const putCanvasImageData = (canvasId, region, data, context) => {
+    return new Promise((resolve, reject) => {
+        uni.canvasPutImageData({
+            canvasId,
+            x: region.x,
+            y: region.y,
+            width: region.width,
+            height: region.height,
+            data,
+            success: resolve,
+            fail: reject
+        }, context);
+    });
+};
+
+const applyFilterToImageData = (imageData, filterIndex) => {
+    const adjustments = getPhotoFilterAdjustments(filterIndex);
+    const data = imageData.data;
+
+    for (let i = 0; i < data.length; i += 4) {
+        const next = applyPixelAdjustments({
+            r: data[i],
+            g: data[i + 1],
+            b: data[i + 2]
+        }, adjustments);
+
+        data[i] = next.r;
+        data[i + 1] = next.g;
+        data[i + 2] = next.b;
+    }
+
+    return data;
+};
+
+const drawImageCover = (ctx, imagePath, imageInfo, x, y, width, height) => {
+    const sourceWidth = imageInfo.width;
+    const sourceHeight = imageInfo.height;
+    const sourceRatio = sourceWidth / sourceHeight;
+    const targetRatio = width / height;
+
+    let drawWidth = width;
+    let drawHeight = height;
+    let drawX = x;
+    let drawY = y;
+
+    if (sourceRatio > targetRatio) {
+        drawHeight = height;
+        drawWidth = height * sourceRatio;
+        drawX = x - ((drawWidth - width) / 2);
+    } else {
+        drawWidth = width;
+        drawHeight = width / sourceRatio;
+        drawY = y - ((drawHeight - height) / 2);
+    }
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x, y, width, height);
+    ctx.clip();
+    ctx.drawImage(imagePath, drawX, drawY, drawWidth, drawHeight);
+    ctx.restore();
+};
+
+const getPhotoLayout = (layout, containerWidth) => {
+    const padding = 28;
+    const innerWidth = containerWidth - (padding * 2);
+
+    if (layout === 'grid' || layout === 'twoByTwo') {
+        const gap = 20;
+        const size = (innerWidth - gap) / 2;
+        return {
+            positions: [
+                { x: padding, y: padding, width: size, height: size },
+                { x: padding + size + gap, y: padding, width: size, height: size },
+                { x: padding, y: padding + size + gap, width: size, height: size },
+                { x: padding + size + gap, y: padding + size + gap, width: size, height: size }
+            ],
+            timestampY: padding + (size * 2) + gap + 60
+        };
+    }
+
+    if (layout === 'horizontal') {
+        const gap = 10;
+        const width = (innerWidth - (gap * 3)) / 4;
+        const height = 300;
+        return {
+            positions: [0, 1, 2, 3].map(index => ({
+                x: padding + ((width + gap) * index),
+                y: padding,
+                width,
+                height
+            })),
+            timestampY: padding + height + 60
+        };
+    }
+
+    if (layout === 'threeAndOne') {
+        const gap = 20;
+        const smallSize = (innerWidth - gap) / 2;
+        return {
+            positions: [
+                { x: padding, y: padding, width: smallSize, height: (smallSize * 2) + gap },
+                { x: padding + smallSize + gap, y: padding, width: smallSize, height: smallSize },
+                { x: padding + smallSize + gap, y: padding + smallSize + gap, width: smallSize, height: smallSize },
+                { x: padding, y: padding + (smallSize * 2) + (gap * 2), width: innerWidth, height: smallSize }
+            ],
+            timestampY: padding + (smallSize * 3) + (gap * 2) + 60
+        };
+    }
+
+    const photoHeight = 286;
+    const photoSpacing = 26;
+    return {
+        positions: [0, 1, 2, 3].map(index => ({
+            x: padding,
+            y: padding + ((photoHeight + photoSpacing) * index),
+            width: innerWidth,
+            height: photoHeight
+        })),
+        timestampY: padding + ((photoHeight + photoSpacing) * 3) + photoHeight + 60
+    };
+};
+
+const drawStickerOverlays = (ctx, stickers = []) => {
+    stickers.forEach(sticker => {
+        const imageUrl = sticker.imageUrl || sticker.url || sticker.src;
+        if (!imageUrl) return;
+
+        const size = toNumber(sticker.size, 100);
+        const x = toNumber(sticker.x, 150);
+        const y = toNumber(sticker.y, 150);
+        const scale = toNumber(sticker.scale, 1);
+        const rotate = toNumber(sticker.rotate, 0);
+
+        ctx.save();
+        ctx.translate(x + size / 2, y + size / 2);
+        ctx.rotate((rotate * Math.PI) / 180);
+        ctx.scale(scale, scale);
+        ctx.drawImage(imageUrl, -size / 2, -size / 2, size, size);
+        ctx.restore();
+    });
+};
+
+const drawTextOverlays = (ctx, texts = []) => {
+    texts.forEach(text => {
+        if (!text.content) return;
+
+        const x = toNumber(text.x, 150);
+        const y = toNumber(text.y, 150);
+        const scale = toNumber(text.scale, 1);
+        const rotate = toNumber(text.rotate, 0);
+
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate((rotate * Math.PI) / 180);
+        ctx.scale(scale, scale);
+        ctx.setFillStyle(text.color || '#ffffff');
+        ctx.setFontSize(toNumber(text.size, 24));
+        ctx.setTextAlign('left');
+        ctx.setTextBaseline('top');
+        ctx.fillText(String(text.content), 0, 0);
+        ctx.restore();
+    });
+};
+
+const drawPaper = (ctx, width, height, backgroundColor) => {
+    ctx.setFillStyle(backgroundColor || '#fff5f7');
+    ctx.fillRect(0, 0, width, height);
+};
+
+const drawCoolBoothBackground = (ctx, width, height) => {
+    ctx.save();
+    ctx.setFillStyle('#101010');
+    ctx.fillRect(0, 0, 30, height);
+    ctx.fillRect(width - 24, 0, 24, height);
+    ctx.fillRect(0, height - 120, 140, 120);
+    ctx.restore();
+
+    ctx.save();
+    ctx.setGlobalAlpha(0.22);
+    ctx.setFillStyle('#ffffff');
+    for (let i = 0; i < 22; i++) {
+        const x = (i % 2 === 0) ? 8 + ((i * 7) % 18) : width - 20 + ((i * 5) % 12);
+        const y = 42 + (i * 58);
+        ctx.fillRect(x, y, 2, 38);
+    }
+    ctx.restore();
+};
+
+const drawCoolBoothForeground = (ctx, width, height) => {
+    ctx.save();
+    ctx.setFillStyle('#101010');
+    ctx.setTextBaseline('middle');
+
+    ctx.setFontSize(28);
+    ctx.setTextAlign('left');
+    ctx.fillText('cool', width - 96, 76);
+    ctx.fillText('cute', 34, 402);
+    ctx.fillText('smile :)', 34, height - 112);
+
+    ctx.setFontSize(40);
+    ctx.fillText('★', 34, 54);
+    ctx.fillText('✦', width - 56, 724);
+    ctx.setFontSize(54);
+    ctx.fillText('+', 24, height - 72);
+
+    ctx.setFontSize(44);
+    ctx.fillText('FourGrid', 58, height - 36);
+    ctx.restore();
+};
+
+const drawTimestamp = (ctx, width, height, timestamp) => {
+    ctx.save();
+    ctx.setFillStyle('#ffd84a');
+    ctx.setFontSize(24);
+    ctx.setTextAlign('right');
+    ctx.setTextBaseline('middle');
+    ctx.fillText(String(timestamp || ''), width - 30, height - 34);
+    ctx.restore();
+};
+
 /**
  * 从Canvas绘制并导出四格照片
  * @param {Object} options - 绘制选项
  * @param {Array<string>} options.photos - 四格照片数组
- * @param {number} options.borderColor - 边框颜色索引
  * @param {number} options.patternType - 图案类型索引
  * @param {string} options.timestamp - 时间戳文本
  * @param {Array<number>} options.photoFilters - 照片滤镜设置
+ * @param {Array<Object>} options.stickers - 贴纸叠加层
+ * @param {Array<Object>} options.texts - 文字叠加层
+ * @param {string} options.layout - 照片布局类型
+ * @param {string} options.backgroundColor - 背景颜色值
  * @param {Object} context - 页面上下文
  * @returns {Promise<string>} 返回生成的图片路径
  */
@@ -129,19 +479,12 @@ export const generateGridPhoto = async(options, context) => {
 
             // 首先清空画布并填充白色背景（确保透明部分显示为白色）
             ctx.clearRect(0, 0, containerWidth, containerHeight);
-            ctx.setFillStyle('#FFFFFF');
-            ctx.fillRect(0, 0, containerWidth, containerHeight);
-
-            // 2. 绘制背景图片 - 确保背景色正确应用
-            const bgPath = `/static/backgrounds/bg-${options.borderColor}.png`;
-            ctx.drawImage(bgPath, 0, 0, containerWidth, containerHeight);
-
-            // 3. 绘制边框图片
-            const borderPath = `/static/borders/border-${options.borderColor}.png`;
-            ctx.drawImage(borderPath, 0, 0, containerWidth, containerHeight);
+            drawPaper(ctx, containerWidth, containerHeight, options.backgroundColor);
 
             // 4. 绘制图案图片（如果有）
-            if (options.patternType > 0) {
+            if (options.patternType === 1) {
+                drawCoolBoothBackground(ctx, containerWidth, containerHeight);
+            } else if (options.patternType > 0) {
                 const patternPath = `/static/patterns/pattern-${options.patternType}.png`;
                 // 仅使用透明度设置来模拟混合效果
                 ctx.setGlobalAlpha(0.75);
@@ -150,23 +493,17 @@ export const generateGridPhoto = async(options, context) => {
                 ctx.setGlobalAlpha(1.0);
             }
 
-            // 5. 绘制四张照片 - 调整照片布局以匹配新尺寸
-            const padding = 30; // 调整内边距
-            const photoWidth = containerWidth - (padding * 2); // 照片宽度随画布宽度变化
-            const photoHeight = 300; // 增加照片高度，与新的容器高度匹配
-            const photoSpacing = 30; // 调整照片间距为正值，与参考图匹配
-
-            // 计算照片位置
-            const photoPositions = [
-                { x: padding, y: padding },
-                { x: padding, y: padding + photoHeight + photoSpacing },
-                { x: padding, y: padding + (photoHeight + photoSpacing) * 2 },
-                { x: padding, y: padding + (photoHeight + photoSpacing) * 3 }
-            ];
+            // 5. 绘制四张照片
+            const layout = getPhotoLayout(options.layout || 'vertical', containerWidth);
+            const photoPositions = layout.positions;
 
             // 绘制每张照片 - 确保照片保持原始宽高比
             for (let i = 0; i < 4; i++) {
                 if (options.photos[i]) {
+                    const photoPosition = photoPositions[i];
+                    const photoWidth = photoPosition.width;
+                    const photoHeight = photoPosition.height;
+
                     try {
                         // 获取原始照片的尺寸信息
                         const imageInfo = await new Promise((resolve, reject) => {
@@ -177,74 +514,70 @@ export const generateGridPhoto = async(options, context) => {
                             });
                         });
 
-                        // 计算原始照片的宽高比
-                        const originalRatio = imageInfo.width / imageInfo.height;
-
-                        // 计算绘制尺寸，保持原始宽高比
-                        let drawWidth, drawHeight, offsetX = 0,
-                            offsetY = 0;
-
-                        // 以照片区域的高度为基准，计算等比例的宽度
-                        drawHeight = photoHeight;
-                        drawWidth = photoHeight * originalRatio;
-
-                        // 如果计算出的宽度超出了可用宽度，则以宽度为基准重新计算
-                        if (drawWidth > photoWidth) {
-                            drawWidth = photoWidth;
-                            drawHeight = photoWidth / originalRatio;
-                            // 垂直居中
-                            offsetY = (photoHeight - drawHeight) / 2;
-                        } else {
-                            // 水平居中
-                            offsetX = (photoWidth - drawWidth) / 2;
-                        }
-
-                        // 使用计算出的尺寸绘制照片，确保居中显示
-                        ctx.drawImage(
+                        drawImageCover(
+                            ctx,
                             options.photos[i],
-                            photoPositions[i].x + offsetX,
-                            photoPositions[i].y + offsetY,
-                            drawWidth,
-                            drawHeight
+                            imageInfo,
+                            photoPosition.x,
+                            photoPosition.y,
+                            photoWidth,
+                            photoHeight
                         );
 
                         // 获取滤镜索引并应用滤镜效果
-                        const filterIndex = options.photoFilters[i] || 0;
+                        const filterIndex = normalizePhotoFilterIndex(options.photoFilters[i] || 0);
                         if (filterIndex > 0) {
-                            applyFilterToCanvas(
-                                ctx,
-                                photoPositions[i].x + offsetX,
-                                photoPositions[i].y + offsetY,
-                                drawWidth,
-                                drawHeight,
+                            await waitForCanvasDraw(ctx, context, true);
+                            const applied = await applyFilterToCanvas(
+                                canvasId,
+                                context,
+                                photoPosition.x,
+                                photoPosition.y,
+                                photoWidth,
+                                photoHeight,
                                 filterIndex
                             );
+                            if (!applied) {
+                                drawFilterOverlay(ctx, photoPosition.x, photoPosition.y, photoWidth, photoHeight, filterIndex);
+                            }
                         }
                     } catch (err) {
                         console.error('处理照片失败:', err);
                         // 如果获取照片信息失败，使用默认绘制方式
-                        ctx.drawImage(options.photos[i], photoPositions[i].x, photoPositions[i].y, photoWidth, photoHeight);
+                        ctx.drawImage(options.photos[i], photoPosition.x, photoPosition.y, photoWidth, photoHeight);
 
                         // 获取滤镜索引并应用滤镜效果
-                        const filterIndex = options.photoFilters[i] || 0;
+                        const filterIndex = normalizePhotoFilterIndex(options.photoFilters[i] || 0);
                         if (filterIndex > 0) {
-                            applyFilterToCanvas(ctx, photoPositions[i].x, photoPositions[i].y, photoWidth, photoHeight, filterIndex);
+                            await waitForCanvasDraw(ctx, context, true);
+                            const applied = await applyFilterToCanvas(
+                                canvasId,
+                                context,
+                                photoPosition.x,
+                                photoPosition.y,
+                                photoWidth,
+                                photoHeight,
+                                filterIndex
+                            );
+                            if (!applied) {
+                                drawFilterOverlay(ctx, photoPosition.x, photoPosition.y, photoWidth, photoHeight, filterIndex);
+                            }
                         }
                     }
                 }
             }
 
-            // 6. 绘制时间戳 - 调整时间戳位置
-            const timestampY = photoPositions[3].y + photoHeight + 60; // 调整时间戳位置
+            drawStickerOverlays(ctx, options.stickers || []);
+            drawTextOverlays(ctx, options.texts || []);
 
-            ctx.setFillStyle('#666');
-            ctx.setFontSize(24); // 稍微增大字体
-            ctx.setTextAlign('center');
-            ctx.setTextBaseline('middle');
-            ctx.fillText(`Picapica ${options.timestamp}`, containerWidth / 2, timestampY);
+            if (options.patternType === 1) {
+                drawCoolBoothForeground(ctx, containerWidth, containerHeight);
+            }
+
+            drawTimestamp(ctx, containerWidth, containerHeight, options.timestamp);
 
             // 执行绘制
-            ctx.draw(false, () => {
+            ctx.draw(true, () => {
                 // 延迟一点时间确保canvas已经绘制完成
                 setTimeout(async() => {
                     try {
@@ -268,82 +601,50 @@ export const generateGridPhoto = async(options, context) => {
     });
 };
 
-/**
- * 应用滤镜效果到Canvas
- * @param {CanvasContext} ctx - Canvas上下文
- * @param {number} x - X坐标
- * @param {number} y - Y坐标
- * @param {number} width - 宽度
- * @param {number} height - 高度
- * @param {number} filterIndex - 滤镜索引
- */
-export const applyFilterToCanvas = (ctx, x, y, width, height, filterIndex) => {
+const drawFilterOverlay = (ctx, x, y, width, height, filterIndex) => {
     ctx.save();
 
-    // 根据滤镜索引应用不同的效果
     switch (filterIndex) {
         case 1: // 暖阳
-            ctx.setGlobalAlpha(0.5);
-            ctx.setFillStyle('rgba(255, 200, 100, 0.3)');
-            ctx.fillRect(x, y, width, height);
-            // 增加额外的暖色调
-            ctx.setGlobalAlpha(0.2);
-            ctx.setFillStyle('rgba(255, 160, 60, 0.25)');
+            ctx.setGlobalAlpha(0.22);
+            ctx.setFillStyle('rgba(255, 205, 120, 0.45)');
             ctx.fillRect(x, y, width, height);
             break;
         case 2: // 黑白
-            // 使用灰度滤镜模拟黑白效果 - 移除不兼容的混合模式
-            ctx.setGlobalAlpha(0.8);
-            ctx.setFillStyle('rgba(0, 0, 0, 0.6)');
+            ctx.setGlobalAlpha(0.18);
+            ctx.setFillStyle('rgba(120, 120, 120, 0.6)');
             ctx.fillRect(x, y, width, height);
             break;
         case 3: // 复古
-            ctx.setGlobalAlpha(0.6);
-            ctx.setFillStyle('rgba(255, 230, 170, 0.4)');
-            ctx.fillRect(x, y, width, height);
-            // 添加复古暗角效果
-            ctx.setGlobalAlpha(0.3);
-            ctx.setFillStyle('rgba(120, 100, 80, 0.3)');
+            ctx.setGlobalAlpha(0.26);
+            ctx.setFillStyle('rgba(210, 160, 95, 0.5)');
             ctx.fillRect(x, y, width, height);
             break;
         case 4: // 清新
-            ctx.setGlobalAlpha(0.3);
-            ctx.setFillStyle('rgba(100, 255, 200, 0.25)');
-            ctx.fillRect(x, y, width, height);
-            // 增加亮度
-            ctx.setGlobalAlpha(0.1);
-            ctx.setFillStyle('rgba(255, 255, 255, 0.3)');
+            ctx.setGlobalAlpha(0.16);
+            ctx.setFillStyle('rgba(180, 255, 230, 0.45)');
             ctx.fillRect(x, y, width, height);
             break;
         case 5: // 淡雅
-            ctx.setGlobalAlpha(0.3);
-            ctx.setFillStyle('rgba(240, 240, 255, 0.4)');
+            ctx.setGlobalAlpha(0.18);
+            ctx.setFillStyle('rgba(245, 235, 255, 0.45)');
             ctx.fillRect(x, y, width, height);
             break;
         case 6: // 粉嫩
-            ctx.setGlobalAlpha(0.4);
-            ctx.setFillStyle('rgba(255, 150, 200, 0.3)');
-            ctx.fillRect(x, y, width, height);
-            // 增加额外的粉色调
             ctx.setGlobalAlpha(0.2);
-            ctx.setFillStyle('rgba(255, 200, 220, 0.25)');
+            ctx.setFillStyle('rgba(255, 170, 215, 0.45)');
             ctx.fillRect(x, y, width, height);
             break;
         case 7: // 冷色
-            ctx.setGlobalAlpha(0.4);
-            ctx.setFillStyle('rgba(100, 180, 255, 0.3)');
-            ctx.fillRect(x, y, width, height);
-            // 增加额外的蓝色调
             ctx.setGlobalAlpha(0.2);
-            ctx.setFillStyle('rgba(140, 190, 230, 0.25)');
+            ctx.setFillStyle('rgba(120, 185, 255, 0.45)');
             ctx.fillRect(x, y, width, height);
             break;
         case 8: // 胶片
-            ctx.setGlobalAlpha(0.5);
-            ctx.setFillStyle('rgba(100, 80, 60, 0.3)');
-            ctx.fillRect(x, y, width, height);
-            // 增加胶片特有的颗粒感
             ctx.setGlobalAlpha(0.2);
+            ctx.setFillStyle('rgba(105, 80, 60, 0.45)');
+            ctx.fillRect(x, y, width, height);
+            ctx.setGlobalAlpha(0.12);
             for (let i = 0; i < 100; i++) {
                 const randomX = x + Math.random() * width;
                 const randomY = y + Math.random() * height;
@@ -353,18 +654,42 @@ export const applyFilterToCanvas = (ctx, x, y, width, height, filterIndex) => {
             }
             break;
         case 9: // 日系
-            ctx.setGlobalAlpha(0.4);
-            ctx.setFillStyle('rgba(255, 240, 230, 0.3)');
-            ctx.fillRect(x, y, width, height);
-            // 增加日系特有的柔和高光
-            ctx.setGlobalAlpha(0.1);
-            ctx.setFillStyle('rgba(255, 255, 255, 0.3)');
+            ctx.setGlobalAlpha(0.18);
+            ctx.setFillStyle('rgba(255, 245, 235, 0.55)');
             ctx.fillRect(x, y, width, height);
             break;
         default:
-            // 不应用滤镜
             break;
     }
 
     ctx.restore();
+};
+
+/**
+ * 应用滤镜效果到Canvas像素数据
+ * @param {string} canvasId - Canvas ID
+ * @param {Object} context - 页面上下文
+ * @param {number} x - X坐标
+ * @param {number} y - Y坐标
+ * @param {number} width - 宽度
+ * @param {number} height - 高度
+ * @param {number} filterIndex - 滤镜索引
+ * @returns {Promise<boolean>} 是否成功写入像素滤镜
+ */
+export const applyFilterToCanvas = async(canvasId, context, x, y, width, height, filterIndex) => {
+    const normalizedIndex = normalizePhotoFilterIndex(filterIndex);
+    if (normalizedIndex === 0) {
+        return true;
+    }
+
+    try {
+        const region = normalizeCanvasRegion(x, y, width, height);
+        const imageData = await getCanvasImageData(canvasId, region, context);
+        const data = applyFilterToImageData(imageData, normalizedIndex);
+        await putCanvasImageData(canvasId, region, data, context);
+        return true;
+    } catch (error) {
+        console.error('应用像素滤镜失败，使用降级滤镜:', error);
+        return false;
+    }
 };

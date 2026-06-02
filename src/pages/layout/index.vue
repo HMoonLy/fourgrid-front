@@ -53,66 +53,50 @@
 </template>
 
 <script>
-import { ref, onMounted } from 'vue';
-
 export default {
-  setup() {
-    const photos = ref([null, null, null, null]);
-    const currentLayout = ref('grid');
-    
-    // 布局选项
-    const layouts = [
-      { type: 'grid', name: '网格' },
-      { type: 'vertical', name: '竖排' },
-      { type: 'horizontal', name: '横排' },
-      { type: 'twoByTwo', name: '二二' },
-      { type: 'threeAndOne', name: '三一' }
-    ];
-
-    // 处理布局选择
-    const handleLayoutSelect = (type) => {
-      currentLayout.value = type;
+  data() {
+    return {
+      photos: [null, null, null, null],
+      currentLayout: 'grid',
+      layouts: [
+        { type: 'grid', name: '网格' },
+        { type: 'vertical', name: '竖排' },
+        { type: 'horizontal', name: '横排' },
+        { type: 'twoByTwo', name: '二二' },
+        { type: 'threeAndOne', name: '三一' }
+      ]
     };
+  },
 
-    // 确认选择
-    const handleConfirm = () => {
+  onLoad(options = {}) {
+    if (options.photos) {
+      try {
+        this.photos = JSON.parse(decodeURIComponent(options.photos));
+      } catch (error) {
+        console.error('解析照片数据失败:', error);
+      }
+    }
+
+    if (options.layout) {
+      this.currentLayout = options.layout;
+    }
+  },
+
+  methods: {
+    handleLayoutSelect(type) {
+      this.currentLayout = type;
+    },
+
+    handleConfirm() {
       const pages = getCurrentPages();
       const prevPage = pages[pages.length - 2];
-      
-      // 更新上一页的布局
-      if (prevPage) {
-        prevPage.$vm.updateLayout(currentLayout.value);
+
+      if (prevPage && prevPage.$vm && typeof prevPage.$vm.updateLayout === 'function') {
+        prevPage.$vm.updateLayout(this.currentLayout);
       }
-      
+
       uni.navigateBack();
-    };
-
-    onMounted(() => {
-      // 获取上一页传递的图片和布局
-      const pages = getCurrentPages();
-      const currentPage = pages[pages.length - 1];
-      const { photos: existingPhotos, layout } = currentPage.$page.options;
-      
-      if (existingPhotos) {
-        try {
-          photos.value = JSON.parse(existingPhotos);
-        } catch (error) {
-          console.error('解析照片数据失败:', error);
-        }
-      }
-      
-      if (layout) {
-        currentLayout.value = layout;
-      }
-    });
-
-    return {
-      photos,
-      layouts,
-      currentLayout,
-      handleLayoutSelect,
-      handleConfirm
-    };
+    }
   }
 };
 </script>
@@ -294,4 +278,4 @@ export default {
   font-size: 32rpx;
   border-radius: 44rpx;
 }
-</style> 
+</style>

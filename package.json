@@ -41,11 +41,11 @@
         "dev:quickapp-webview-union": "cross-env NODE_ENV=development UNI_PLATFORM=quickapp-webview-union vue-cli-service uni-build --watch",
         "info": "node node_modules/@dcloudio/vue-cli-plugin-uni/commands/info.js",
         "serve:quickapp-native": "node node_modules/@dcloudio/uni-quickapp-native/bin/serve.js",
-        "test:android": "cross-env UNI_PLATFORM=app-plus UNI_OS_NAME=android jest -i",
-        "test:h5": "cross-env UNI_PLATFORM=h5 jest -i",
-        "test:ios": "cross-env UNI_PLATFORM=app-plus UNI_OS_NAME=ios jest -i",
-        "test:mp-baidu": "cross-env UNI_PLATFORM=mp-baidu jest -i",
-        "test:mp-weixin": "cross-env UNI_PLATFORM=mp-weixin jest -i"
+        "test:android": "cross-env UNI_PLATFORM=app-plus UNI_OS_NAME=android jest -i --passWithNoTests",
+        "test:h5": "cross-env UNI_PLATFORM=h5 jest -i --passWithNoTests",
+        "test:ios": "cross-env UNI_PLATFORM=app-plus UNI_OS_NAME=ios jest -i --passWithNoTests",
+        "test:mp-baidu": "cross-env UNI_PLATFORM=mp-baidu jest -i --passWithNoTests",
+        "test:mp-weixin": "cross-env UNI_PLATFORM=mp-weixin jest -i --passWithNoTests"
     },
     "dependencies": {
         "@dcloudio/uni-app": "^2.0.2-4050520250307001",

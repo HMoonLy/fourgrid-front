@@ -1,5 +1,15 @@
-const BASE_URL = 'http://192.168.183.1:8080';
-const MAX_FILE_SIZE = 10485760; // 10MB
+const BASE_URL = process.env.VUE_APP_API_BASE_URL || '';
+const MAX_FILE_SIZE = Number(process.env.VUE_APP_MAX_FILE_SIZE) || 10485760; // 10MB
+
+const buildUrl = (url) => {
+    if (/^https?:\/\//.test(url)) {
+        return url;
+    }
+
+    const baseUrl = BASE_URL.replace(/\/$/, '');
+    const path = url.startsWith('/') ? url : `/${url}`;
+    return `${baseUrl}${path}`;
+};
 
 // 统一错误处理
 const handleError = (error) => {
@@ -8,7 +18,9 @@ const handleError = (error) => {
         switch (error.statusCode) {
             case 401:
                 message = '未授权，请重新登录';
-                uni.navigateTo({ url: '/pages/login/login' });
+                uni.removeStorageSync('token');
+                uni.removeStorageSync('sessionId');
+                uni.reLaunch({ url: '/pages/login/login' });
                 break;
             case 403:
                 message = '拒绝访问';
@@ -28,7 +40,7 @@ const handleError = (error) => {
         icon: 'none',
         duration: 2000
     });
-    return Promise.reject(error);
+    return error;
 };
 
 // 封装请求方法
@@ -38,7 +50,7 @@ const request = (options) => {
         const token = uni.getStorageSync('token');
 
         uni.request({
-            url: `${BASE_URL}${options.url}`,
+            url: buildUrl(options.url),
             method: options.method || 'GET',
             data: options.data,
             header: {
@@ -48,14 +60,14 @@ const request = (options) => {
                 ...options.header
             },
             success: (res) => {
-                if (res.statusCode === 200) {
+                if (res.statusCode >= 200 && res.statusCode < 300) {
                     resolve(res.data);
                 } else {
-                    handleError(res);
+                    reject(handleError(res));
                 }
             },
             fail: (err) => {
-                handleError(err);
+                reject(handleError(err));
             }
         });
     });
@@ -80,7 +92,7 @@ const uploadFile = (filePath) => {
                 const sessionId = uni.getStorageSync('sessionId');
                 const token = uni.getStorageSync('token');
                 uni.uploadFile({
-                    url: `${BASE_URL}/api/upload`,
+                    url: buildUrl('/api/upload'),
                     filePath: filePath,
                     name: 'file',
                     header: {
@@ -88,20 +100,24 @@ const uploadFile = (filePath) => {
                         'Authorization': token ? `Bearer ${token}` : ''
                     },
                     success: (res) => {
-                        if (res.statusCode === 200) {
-                            const data = JSON.parse(res.data);
-                            resolve(data.url);
+                        if (res.statusCode >= 200 && res.statusCode < 300) {
+                            try {
+                                const data = JSON.parse(res.data);
+                                resolve(data.url);
+                            } catch (error) {
+                                reject(error);
+                            }
                         } else {
-                            handleError(res);
+                            reject(handleError(res));
                         }
                     },
                     fail: (err) => {
-                        handleError(err);
+                        reject(handleError(err));
                     }
                 });
             },
             fail: (err) => {
-                handleError(err);
+                reject(handleError(err));
             }
         });
     });
