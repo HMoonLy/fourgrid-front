@@ -114,7 +114,7 @@
 		  </view>
 		  
 		  <!-- 时间戳 -->
-		  <text class="timestamp">Picapica {{ currentTime }}</text>
+		  <text class="timestamp"> {{ currentTime }}</text>
 		</view>
 	  </view>
   
@@ -131,40 +131,37 @@
 	  <!-- 隐藏的画布用于图片合成 -->
 	  <canvas 
 	    canvas-id="photoGridCanvas"
-	    style="width:380px;height:1050px;position:fixed;top:-9999px;left:-9999px;"
+	    style="width:480px;height:1390px;position:fixed;top:-9999px;left:-9999px;"
 	  ></canvas>
   
 	  <!-- 添加隐藏的Canvas用于截图 -->
 	  <canvas 
 	    canvas-id="captureCanvas"
-	    style="width:380px;height:1050px;position:fixed;top:-9999px;left:-9999px;"
+	    style="width:480px;height:1390px;position:fixed;top:-9999px;left:-9999px;"
 	  ></canvas>
   
 	  <!-- 添加用于生成资源的隐藏Canvas -->
 	  <canvas 
 	    canvas-id="borderCanvas"
-	    style="width:380px;height:1050px;position:fixed;top:-9999px;left:-9999px;"
+	    style="width:480px;height:1390px;position:fixed;top:-9999px;left:-9999px;"
 	  ></canvas>
   
 	  <canvas 
 	    canvas-id="patternCanvas"
-	    style="width:380px;height:1050px;position:fixed;top:-9999px;left:-9999px;"
+	    style="width:480px;height:1390px;position:fixed;top:-9999px;left:-9999px;"
 	  ></canvas>
   
 	  <canvas 
 	    canvas-id="bgCanvas"
-	    style="width:380px;height:1050px;position:fixed;top:-9999px;left:-9999px;"
+	    style="width:480px;height:1390px;position:fixed;top:-9999px;left:-9999px;"
 	  ></canvas>
   
 	</view>
   </template>
   
   <script>
-  // 删除不再需要的导入
-  // import { chooseImage, uploadImage } from '@/utils/image';
   import { getCurrentUser } from '@/utils/auth';
   import { artworkApi } from '@/utils/api';
-  // import { capturePageAndSave } from '@/utils/page-renderer';
   import { generateGridPhoto } from '@/utils/image-exporter';
   
   export default {
@@ -293,16 +290,16 @@
 		const currentDecor = patternTypes[this.currentPattern];
 		const decorations = [];
 		
-		const containerWidth = 380; // 更新容器宽度
-		const containerHeight = 1050; // 容器高度
+		const containerWidth = 500; // 容器宽度
+		const containerHeight = 1500; // 容器高度
 		const borderWidth = 15; // 边框宽度，与CSS中的border-width相同
 		const decorSize = 26; // 装饰元素大小
 		
 		// 计算边框上的位置
 		// 顶部边框中心线
 		const topBorderY = borderWidth / 2;
-		// 底部边框中心线 - 调整底部边框位置以确保装饰不会超出
-		const bottomBorderY = containerHeight - borderWidth / 2 - 60; // 为时间戳预留更多空间
+		// 底部边框中心线
+		const bottomBorderY = containerHeight - borderWidth / 2;
 		// 左侧边框中心线
 		const leftBorderX = borderWidth / 2;
 		// 右侧边框中心线
@@ -312,11 +309,11 @@
 		const leftX = 0; // 从容器最左侧开始
 		const rightX = containerWidth; // 到容器最右侧结束
 		const topY = 120; // 从容器最顶部开始
-		const bottomY = containerHeight - 100; // 为时间戳预留更多空间
+		const bottomY = containerHeight - 60; // 为时间戳预留空间
 
 		// 仅在边框上分布装饰元素
 		const topBottomCount = 8; // 顶部和底部每边的装饰元素数量
-		const leftRightCount = 20; // 减少左侧和右侧的装饰元素数量，避免过于拥挤
+		const leftRightCount = 22; // 左侧和右侧每边的装饰元素数量
 		
 		// 计算间距
 		const topSpacing = (rightX - leftX) / (topBottomCount - 1);
@@ -402,7 +399,7 @@
 			rotate: 0,
 			size: decorSize
 		});
-
+		
 		return decorations;
 	  }
 	},
@@ -1094,8 +1091,8 @@
   }
   
   .grid-container-wrapper {
-	width: 500rpx; /* 调整容器宽度与画布宽度保持一致 */
-	height: 1500rpx;
+	width: 480rpx;
+	height: 1390rpx;
 	position: relative;
 	margin-bottom: 40rpx;
   
@@ -1131,7 +1128,7 @@
 	  z-index: 5; // 内容层级高于图案
 	  width: 100%;
 	  height: 100%;
-	  padding: 40rpx 40rpx 100rpx 40rpx;
+	  padding: 30rpx 30rpx 90rpx 30rpx; // 调整内边距与导出图片匹配
 	  box-sizing: border-box;
 	  display: flex;
 	  flex-direction: column;
@@ -1141,16 +1138,12 @@
   
   .grid-item {
 	width: 100%;
-	height: 500rpx; /* 适应新容器尺寸，保持适当比例 */
-
+	height: 300rpx; /* 调整照片高度，与导出匹配 */
 	border-radius: 8rpx;
 	overflow: hidden;
 	position: relative;
 	transition: transform 0.3s ease;
-	margin-bottom:20rpx; /* 增加照片间的间距 */
-
-
-
+	margin-bottom: 30rpx; /* 调整照片间距为正值，与导出匹配 */
   
 	&:hover {
 	  transform: scale(1.02);
@@ -1174,8 +1167,6 @@
 	  align-items: center;
 	  background: #fafafa;
 	  border: 2rpx dashed #ddd;
-
-
   
 	  .plus {
 		font-size: 60rpx;
@@ -1535,15 +1526,21 @@
   
   // 时间戳样式
   .timestamp {
-    font-size: 24rpx;
-    color: #666;
-    text-align: center;
-    margin-top: 30rpx;
     position: absolute;
-    bottom: 30rpx;
+    bottom: 20rpx; // 调整时间戳位置
     left: 0;
     right: 0;
-    width: 100%;
+    text-align: center;
+    font-size: 24rpx; // 增加字体大小
+    color: #666;
+    font-family: 'Courier New', monospace;
+    letter-spacing: 1rpx;
+    white-space: nowrap;
+    padding: 8rpx 0;
+    z-index: 6;
+    margin: 0 auto;
+    width: 80%;
+    border-radius: 15rpx;
   }
   </style>
   

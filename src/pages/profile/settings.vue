@@ -304,7 +304,7 @@ export default {
           if (res.confirm) {
             uni.clearStorageSync();
             uni.reLaunch({
-              url: '/pages/login/index'
+              url: '/pages/login/login'
             });
           }
         }

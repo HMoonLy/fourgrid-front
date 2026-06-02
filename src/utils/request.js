@@ -1,5 +1,5 @@
-const BASE_URL = process.env.VUE_APP_API_BASE_URL;
-const MAX_FILE_SIZE = process.env.VUE_APP_MAX_FILE_SIZE;
+const BASE_URL = 'http://192.168.183.1:8080';
+const MAX_FILE_SIZE = 10485760; // 10MB
 
 // 统一错误处理
 const handleError = (error) => {

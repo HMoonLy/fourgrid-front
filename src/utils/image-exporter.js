@@ -15,8 +15,8 @@ export const canvasToTempFilePath = (canvas, context) => {
             canvasId: canvas.canvasId,
             width: canvas.width,
             height: canvas.height,
-            destWidth: canvas.width * 2, // 使用2倍分辨率提高清晰度
-            destHeight: canvas.height * 2,
+            destWidth: 480, // 固定宽度为480，与参考图匹配
+            destHeight: 1390, // 固定高度为1390，与参考图匹配
             quality: 1,
             success: (res) => {
                 resolve(res.tempFilePath);
@@ -123,9 +123,9 @@ export const generateGridPhoto = async(options, context) => {
             // 获取canvas上下文
             const ctx = uni.createCanvasContext(canvasId, context);
 
-            // 画布尺寸 - 更新为更窄的尺寸，参照参考图
-            const containerWidth = 380; // 从500减少到380
-            const containerHeight = 1050; // 保持高度不变
+            // 画布尺寸 - 根据图片信息调整为正确的尺寸
+            const containerWidth = 480; // 从380调整到480
+            const containerHeight = 1390; // 从800调整到1390，与图片信息匹配
 
             // 首先清空画布并填充白色背景（确保透明部分显示为白色）
             ctx.clearRect(0, 0, containerWidth, containerHeight);
@@ -150,11 +150,11 @@ export const generateGridPhoto = async(options, context) => {
                 ctx.setGlobalAlpha(1.0);
             }
 
-            // 5. 绘制四张照片 - 调整为更窄的照片，增加高度
-            const padding = 30; // 减少内边距，从40减少到30
-            const photoWidth = containerWidth - (padding * 2); // 照片宽度随画布宽度变窄
-            const photoHeight = 220; // 照片高度稍微增加，更接近参考图中的比例
-            const photoSpacing = 12; // 略微增加照片间距
+            // 5. 绘制四张照片 - 调整照片布局以匹配新尺寸
+            const padding = 30; // 调整内边距
+            const photoWidth = containerWidth - (padding * 2); // 照片宽度随画布宽度变化
+            const photoHeight = 300; // 增加照片高度，与新的容器高度匹配
+            const photoSpacing = 30; // 调整照片间距为正值，与参考图匹配
 
             // 计算照片位置
             const photoPositions = [
@@ -164,25 +164,81 @@ export const generateGridPhoto = async(options, context) => {
                 { x: padding, y: padding + (photoHeight + photoSpacing) * 3 }
             ];
 
-            // 绘制每张照片
+            // 绘制每张照片 - 确保照片保持原始宽高比
             for (let i = 0; i < 4; i++) {
                 if (options.photos[i]) {
-                    // 绘制照片
-                    ctx.drawImage(options.photos[i], photoPositions[i].x, photoPositions[i].y, photoWidth, photoHeight);
+                    try {
+                        // 获取原始照片的尺寸信息
+                        const imageInfo = await new Promise((resolve, reject) => {
+                            uni.getImageInfo({
+                                src: options.photos[i],
+                                success: resolve,
+                                fail: reject
+                            });
+                        });
 
-                    // 获取滤镜索引并应用滤镜效果
-                    const filterIndex = options.photoFilters[i] || 0;
-                    if (filterIndex > 0) {
-                        applyFilterToCanvas(ctx, photoPositions[i].x, photoPositions[i].y, photoWidth, photoHeight, filterIndex);
+                        // 计算原始照片的宽高比
+                        const originalRatio = imageInfo.width / imageInfo.height;
+
+                        // 计算绘制尺寸，保持原始宽高比
+                        let drawWidth, drawHeight, offsetX = 0,
+                            offsetY = 0;
+
+                        // 以照片区域的高度为基准，计算等比例的宽度
+                        drawHeight = photoHeight;
+                        drawWidth = photoHeight * originalRatio;
+
+                        // 如果计算出的宽度超出了可用宽度，则以宽度为基准重新计算
+                        if (drawWidth > photoWidth) {
+                            drawWidth = photoWidth;
+                            drawHeight = photoWidth / originalRatio;
+                            // 垂直居中
+                            offsetY = (photoHeight - drawHeight) / 2;
+                        } else {
+                            // 水平居中
+                            offsetX = (photoWidth - drawWidth) / 2;
+                        }
+
+                        // 使用计算出的尺寸绘制照片，确保居中显示
+                        ctx.drawImage(
+                            options.photos[i],
+                            photoPositions[i].x + offsetX,
+                            photoPositions[i].y + offsetY,
+                            drawWidth,
+                            drawHeight
+                        );
+
+                        // 获取滤镜索引并应用滤镜效果
+                        const filterIndex = options.photoFilters[i] || 0;
+                        if (filterIndex > 0) {
+                            applyFilterToCanvas(
+                                ctx,
+                                photoPositions[i].x + offsetX,
+                                photoPositions[i].y + offsetY,
+                                drawWidth,
+                                drawHeight,
+                                filterIndex
+                            );
+                        }
+                    } catch (err) {
+                        console.error('处理照片失败:', err);
+                        // 如果获取照片信息失败，使用默认绘制方式
+                        ctx.drawImage(options.photos[i], photoPositions[i].x, photoPositions[i].y, photoWidth, photoHeight);
+
+                        // 获取滤镜索引并应用滤镜效果
+                        const filterIndex = options.photoFilters[i] || 0;
+                        if (filterIndex > 0) {
+                            applyFilterToCanvas(ctx, photoPositions[i].x, photoPositions[i].y, photoWidth, photoHeight, filterIndex);
+                        }
                     }
                 }
             }
 
             // 6. 绘制时间戳 - 调整时间戳位置
-            const timestampY = photoPositions[3].y + photoHeight + 35; // 将时间戳定位在最后一张照片下方
+            const timestampY = photoPositions[3].y + photoHeight + 60; // 调整时间戳位置
 
             ctx.setFillStyle('#666');
-            ctx.setFontSize(22);
+            ctx.setFontSize(24); // 稍微增大字体
             ctx.setTextAlign('center');
             ctx.setTextBaseline('middle');
             ctx.fillText(`Picapica ${options.timestamp}`, containerWidth / 2, timestampY);
